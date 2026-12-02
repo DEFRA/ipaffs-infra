@@ -86,9 +86,7 @@ stages:
       environmentName: TST
       establishPeering: ${{ parameters.establishPeering }}
       includePlatform: ${{ parameters.includePlatform }}
-      slackWebhookUrls:
-        environment: $(slackTstChannelWebhookUrl)
-        releases: $(slackReleasesChannelWebhookUrl)
+      slackWebhookUrl: $(slackTstChannelWebhookUrl)
       dependsOn:
         - ValidateTaggedSource
 
@@ -118,9 +116,7 @@ stages:
       environmentName: PRE
       establishPeering: ${{ parameters.establishPeering }}
       includePlatform: ${{ parameters.includePlatform }}
-      slackWebhookUrls:
-        environment: $(slackPreChannelWebhookUrl)
-        releases: $(slackReleasesChannelWebhookUrl)
+      slackWebhookUrl: $(slackPreChannelWebhookUrl)
       dependsOn:
         - GateToPRE
 
@@ -150,8 +146,6 @@ stages:
       environmentName: PRD
       establishPeering: ${{ parameters.establishPeering }}
       includePlatform: ${{ parameters.includePlatform }}
-      slackWebhookUrls:
-        environment: $(slackPrdChannelWebhookUrl)
-        releases: $(slackReleasesChannelWebhookUrl)
+      slackWebhookUrl: $(slackPrdChannelWebhookUrl)
       dependsOn:
         - GateToPRD

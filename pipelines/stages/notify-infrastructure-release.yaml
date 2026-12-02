@@ -6,8 +6,8 @@ parameters:
   - name: status
     type: string
     values: [started, completed]
-  - name: slackWebhookUrls
-    type: object
+  - name: slackWebhookUrl
+    type: string
   - name: dependsOn
     type: object
 
@@ -24,33 +24,32 @@ stages:
       - group: ${{ parameters.environmentName }}
     jobs:
       - job: NotifySlack
-        displayName: Send Slack notifications
+        displayName: Send Slack notification
         steps:
           - checkout: none
-          - ${{ each webhook in parameters.slackWebhookUrls }}:
-            - task: Bash@3
-              displayName: Send Slack notification (${{ webhook.key }})
-              continueOnError: true
-              env:
-                SLACK_WEBHOOK_URL: ${{ webhook.value }}
-                ENVIRONMENT_NAME: ${{ parameters.environmentName }}
-                DEPLOYMENT_STATUS: ${{ parameters.status }}
-                RELEASE_VERSION: $(Build.SourceBranchName)
-                PIPELINE_URL: $(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)
-              inputs:
-                targetType: inline
-                script: |
-                  set -euo pipefail
+          - task: Bash@3
+            displayName: Send Slack notification
+            continueOnError: true
+            env:
+              SLACK_WEBHOOK_URL: ${{ parameters.slackWebhookUrl }}
+              ENVIRONMENT_NAME: ${{ parameters.environmentName }}
+              DEPLOYMENT_STATUS: ${{ parameters.status }}
+              RELEASE_VERSION: $(Build.SourceBranchName)
+              PIPELINE_URL: $(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)
+            inputs:
+              targetType: inline
+              script: |
+                set -euo pipefail
 
-                  if [[ -z "${SLACK_WEBHOOK_URL}" || "${SLACK_WEBHOOK_URL}" == '$('* ]]; then
-                    echo 'Slack webhook is not configured.' >&2
-                    exit 1
-                  fi
+                if [[ -z "${SLACK_WEBHOOK_URL}" || "${SLACK_WEBHOOK_URL}" == '$('* ]]; then
+                  echo 'Slack webhook is not configured.' >&2
+                  exit 1
+                fi
 
-                  message="IPAFFS infrastructure release ${RELEASE_VERSION} ${DEPLOYMENT_STATUS} in ${ENVIRONMENT_NAME}. <${PIPELINE_URL}|View pipeline run>"
-                  payload="$(jq -cn --arg text "${message}" '{text: $text}')"
-                  if ! curl --fail --silent --output /dev/null --max-time 15 \
-                    --header 'Content-Type: application/json' --data-binary "${payload}" "${SLACK_WEBHOOK_URL}"; then
-                    echo 'Slack rejected the notification or could not be reached.' >&2
-                    exit 1
-                  fi
+                message="IPAFFS infrastructure release ${RELEASE_VERSION} ${DEPLOYMENT_STATUS} in ${ENVIRONMENT_NAME}. <${PIPELINE_URL}|View pipeline run>"
+                payload="$(jq -cn --arg text "${message}" '{text: $text}')"
+                if ! curl --fail --silent --output /dev/null --max-time 15 \
+                  --header 'Content-Type: application/json' --data-binary "${payload}" "${SLACK_WEBHOOK_URL}"; then
+                  echo 'Slack rejected the notification or could not be reached.' >&2
+                  exit 1
+                fi

@@ -149,7 +149,7 @@ class ReleasePipelineTests(unittest.TestCase):
                     self.assertIn("TST_Complete", graph["GateToPRE"])
                     self.assertIn("PRE_Complete", graph["GateToPRD"])
 
-    def test_slack_notifications_use_the_environment_and_releases_webhooks(self):
+    def test_slack_notifications_use_only_the_environment_webhook(self):
         stages = {stage["stage"]: stage for stage in release_stages()}
         for environment, group, environment_webhook in (
             ("TST", "LowerEnvs", "$(slackTstChannelWebhookUrl)"),
@@ -162,16 +162,14 @@ class ReleasePipelineTests(unittest.TestCase):
                     self.assertEqual("succeeded()", stage["condition"])
                     self.assertEqual([{"group": group}, {"group": environment}], stage["variables"])
                     job, = stage["jobs"]
-                    checkout, *tasks = job["steps"]
+                    checkout, task = job["steps"]
                     self.assertEqual({"checkout": "none"}, checkout)
-                    self.assertEqual([environment_webhook, "$(slackReleasesChannelWebhookUrl)"],
-                                     [task["env"]["SLACK_WEBHOOK_URL"] for task in tasks])
-                    for task in tasks:
-                        self.assertIs(True, task["continueOnError"])
-                        self.assertEqual(environment, task["env"]["ENVIRONMENT_NAME"])
-                        self.assertEqual(status, task["env"]["DEPLOYMENT_STATUS"])
-                        self.assertEqual("$(Build.SourceBranchName)", task["env"]["RELEASE_VERSION"])
-                        self.assertIn("_build/results?buildId=$(Build.BuildId)", task["env"]["PIPELINE_URL"])
+                    self.assertEqual(environment_webhook, task["env"]["SLACK_WEBHOOK_URL"])
+                    self.assertIs(True, task["continueOnError"])
+                    self.assertEqual(environment, task["env"]["ENVIRONMENT_NAME"])
+                    self.assertEqual(status, task["env"]["DEPLOYMENT_STATUS"])
+                    self.assertEqual("$(Build.SourceBranchName)", task["env"]["RELEASE_VERSION"])
+                    self.assertIn("_build/results?buildId=$(Build.BuildId)", task["env"]["PIPELINE_URL"])
 
     def test_approvals_notify_the_requester_and_reject_on_timeout(self):
         pipeline = TEMPLATES.load("release-pipeline.yaml")

@@ -15,8 +15,8 @@ parameters:
   - name: includePlatform
     type: boolean
     default: true
-  - name: slackWebhookUrls
-    type: object
+  - name: slackWebhookUrl
+    type: string
 
 stages:
   - template: notify-infrastructure-release.yaml
@@ -24,7 +24,7 @@ stages:
       stageName: ${{ parameters.stagePrefix }}NotifyDeploymentStarted
       environmentName: ${{ parameters.environmentName }}
       status: started
-      slackWebhookUrls: ${{ parameters.slackWebhookUrls }}
+      slackWebhookUrl: ${{ parameters.slackWebhookUrl }}
       dependsOn: ${{ parameters.dependsOn }}
 
   - template: validate-access-contract.yaml
@@ -174,7 +174,7 @@ stages:
       stageName: ${{ parameters.stagePrefix }}Complete
       environmentName: ${{ parameters.environmentName }}
       status: completed
-      slackWebhookUrls: ${{ parameters.slackWebhookUrls }}
+      slackWebhookUrl: ${{ parameters.slackWebhookUrl }}
       dependsOn:
         - ${{ parameters.stagePrefix }}PrivateLinkDNSRecords
         - ${{ if parameters.includePlatform }}:
