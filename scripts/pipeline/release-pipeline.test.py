@@ -124,7 +124,8 @@ class ReleasePipelineTests(unittest.TestCase):
                     for environment, gate in (("TST", "ValidateTaggedSource"),
                                               ("PRE", "GateToPRE"), ("PRD", "GateToPRD")):
                         prefix = environment + "_"
-                        expected = ["ValidateAccessContract", "RunHooks", "DeployResourceGroup", "DeployNetwork"]
+                        expected = ["NotifyDeploymentStarted", "ValidateAccessContract", "RunHooks",
+                                    "DeployResourceGroup", "DeployNetwork"]
                         if peering:
                             expected.append("EstablishPeering")
                         if environment != "TST":
@@ -147,6 +148,28 @@ class ReleasePipelineTests(unittest.TestCase):
                             previous = name
                     self.assertIn("TST_Complete", graph["GateToPRE"])
                     self.assertIn("PRE_Complete", graph["GateToPRD"])
+
+    def test_slack_notifications_use_only_the_environment_webhook(self):
+        stages = {stage["stage"]: stage for stage in release_stages()}
+        for environment, group, environment_webhook in (
+            ("TST", "LowerEnvs", "$(slackTstChannelWebhookUrl)"),
+            ("PRE", "HigherEnvs", "$(slackPreChannelWebhookUrl)"),
+            ("PRD", "HigherEnvs", "$(slackPrdChannelWebhookUrl)"),
+        ):
+            for suffix, status in (("NotifyDeploymentStarted", "started"), ("Complete", "completed")):
+                with self.subTest(environment=environment, status=status):
+                    stage = stages[f"{environment}_{suffix}"]
+                    self.assertEqual("succeeded()", stage["condition"])
+                    self.assertEqual([{"group": group}, {"group": environment}], stage["variables"])
+                    job, = stage["jobs"]
+                    checkout, task = job["steps"]
+                    self.assertEqual({"checkout": "none"}, checkout)
+                    self.assertEqual(environment_webhook, task["env"]["SLACK_WEBHOOK_URL"])
+                    self.assertIs(True, task["continueOnError"])
+                    self.assertEqual(environment, task["env"]["ENVIRONMENT_NAME"])
+                    self.assertEqual(status, task["env"]["DEPLOYMENT_STATUS"])
+                    self.assertEqual("$(Build.SourceBranchName)", task["env"]["RELEASE_VERSION"])
+                    self.assertIn("_build/results?buildId=$(Build.BuildId)", task["env"]["PIPELINE_URL"])
 
     def test_approvals_notify_the_requester_and_reject_on_timeout(self):
         pipeline = TEMPLATES.load("release-pipeline.yaml")
