@@ -112,7 +112,7 @@ resource aksCluster 'Microsoft.ContainerService/managedClusters@2025-10-01' = {
         }
 
         upgradeSettings: {
-          maxSurge: '10%'
+          maxSurge: '2'
           maxUnavailable: '0'
         }
       }

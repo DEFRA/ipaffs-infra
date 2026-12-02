@@ -100,8 +100,7 @@ class CompiledAksSettingsTests(unittest.TestCase):
                     self.assertTrue(pool["securityProfile"]["enableSecureBoot"])
                     self.assertTrue(pool["securityProfile"]["enableVTPM"])
                     self.assertEqual("LocalUser", pool["securityProfile"]["sshAccess"])
-                    max_surge = "10%" if name == "system" else "2"
-                    self.assertEqual({"maxSurge": max_surge, "maxUnavailable": "0"}, pool["upgradeSettings"])
+                    self.assertEqual({"maxSurge": "2", "maxUnavailable": "0"}, pool["upgradeSettings"])
 
     def test_rbac_tenant_and_private_networking_are_explicit_without_disabling_existing_features(self):
         self.assertEqual("2025-10-01", self.cluster["apiVersion"])
