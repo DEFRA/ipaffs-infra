@@ -143,7 +143,7 @@ resource aksCluster 'Microsoft.ContainerService/managedClusters@2025-10-01' = {
         }
 
         upgradeSettings: {
-          maxSurge: aksParams.nodePools.user.?maxSurge ?? '10%'
+          maxSurge: '2'
           maxUnavailable: '0'
         }
       }
