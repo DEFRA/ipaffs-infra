@@ -45,6 +45,7 @@ param aksParams = {
     user: {
       minCount: 3
       maxCount: 12
+      maxSurge: '2'
       maxPods: 250
       vmSize: 'Standard_E16as_v7'
       osDiskSizeGB: 512
