@@ -1,4 +1,8 @@
 parameters:
+  - name: jdkVersion
+    displayName: JDK version for the Maven build (1.21 or 1.25)
+    type: string
+    default: '1.21'
   - name: mavenRegistry
     displayName: Maven registry (only feed; kept so pipelines that set it still work)
     type: string
@@ -68,7 +72,7 @@ jobs:
           mavenPomFile: 'pom.xml'
           mavenOptions: $(MAVEN_OPTS)
           javaHomeOption: 'JDKVersion'
-          jdkVersionOption: '1.21'
+          jdkVersionOption: '${{ parameters.jdkVersion }}'
           jdkArchitectureOption: 'x64'
           options: '--settings $(mavenSettingsFile)'
           goals: '--batch-mode release:prepare release:perform'
