@@ -15,13 +15,24 @@ parameters:
   - name: includePlatform
     type: boolean
     default: true
+  - name: slackWebhookUrls
+    type: object
 
 stages:
+  - template: notify-infrastructure-release.yaml
+    parameters:
+      stageName: ${{ parameters.stagePrefix }}NotifyDeploymentStarted
+      environmentName: ${{ parameters.environmentName }}
+      status: started
+      slackWebhookUrls: ${{ parameters.slackWebhookUrls }}
+      dependsOn: ${{ parameters.dependsOn }}
+
   - template: validate-access-contract.yaml
     parameters:
       environmentName: ${{ parameters.environmentName }}
       stagePrefix: ${{ parameters.stagePrefix }}
-      dependsOn: ${{ parameters.dependsOn }}
+      dependsOn:
+        - ${{ parameters.stagePrefix }}NotifyDeploymentStarted
 
   - template: run-hooks.yaml
     parameters:
@@ -158,16 +169,13 @@ stages:
           privateEndpointsSubnetId: $[ stageDependencies.${{ parameters.stagePrefix }}DeployNetwork.RunBicep.outputs['RunBicep.NetworkOutputs.privateEndpointsSubnetId'] ]
           privateEndpointsSubnetName: $[ stageDependencies.${{ parameters.stagePrefix }}DeployNetwork.RunBicep.outputs['RunBicep.NetworkOutputs.privateEndpointsSubnetName'] ]
 
-  - stage: ${{ parameters.stagePrefix }}Complete
-    displayName: ${{ parameters.environmentName }} infrastructure complete
-    dependsOn:
-      - ${{ parameters.stagePrefix }}PrivateLinkDNSRecords
-      - ${{ if parameters.includePlatform }}:
-        - ${{ parameters.stagePrefix }}PrivateLink
-    condition: succeeded()
-    jobs:
-      - job: Complete
-        steps:
-          - checkout: none
-          - script: echo "Infrastructure release $(Build.SourceBranchName) completed for ${{ parameters.environmentName }}."
-            displayName: Mark infrastructure release complete
+  - template: notify-infrastructure-release.yaml
+    parameters:
+      stageName: ${{ parameters.stagePrefix }}Complete
+      environmentName: ${{ parameters.environmentName }}
+      status: completed
+      slackWebhookUrls: ${{ parameters.slackWebhookUrls }}
+      dependsOn:
+        - ${{ parameters.stagePrefix }}PrivateLinkDNSRecords
+        - ${{ if parameters.includePlatform }}:
+          - ${{ parameters.stagePrefix }}PrivateLink
