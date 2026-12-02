@@ -1,5 +1,9 @@
 ---
 parameters:
+  - name: jdkVersion
+    displayName: JDK version for the Maven build (1.21 or 1.25)
+    type: string
+    default: '1.21'
   - name: environmentName
     displayName: Environment
     type: string
@@ -57,6 +61,7 @@ stages:
           sonarAnalysis: ${{ parameters.sonarAnalysis }}
           sonarReferenceBranch: "${{ parameters.sonarReferenceBranch }}"
           mavenRegistry: "${{ parameters.mavenRegistry }}"
+          jdkVersion: "${{ parameters.jdkVersion }}"
 
   - stage: ReleaseLibrary
     displayName: Release Library
@@ -77,3 +82,4 @@ stages:
       - template: /pipelines/jobs/release-java-project.yaml@ipaffs-infra
         parameters:
           mavenRegistry: "${{ parameters.mavenRegistry }}"
+          jdkVersion: "${{ parameters.jdkVersion }}"

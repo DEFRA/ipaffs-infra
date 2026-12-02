@@ -19,12 +19,12 @@ variables:
 
 jobs:
   - job: RefreshDevJavaBaseImage
-    displayName: Refresh defradigital/java:jre-21 in DEV ACR
+    displayName: Refresh defradigital/java JRE images in DEV ACR
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     steps:
       - checkout: none
       - task: AzureCLI@2
-        displayName: Import JRE 21 from Docker Hub
+        displayName: Import JRE 21 and 25 from Docker Hub
         env:
           ACR_NAME: $(acrName)
           DOCKERHUB_USER: $(dockerHubUser)
@@ -35,12 +35,14 @@ jobs:
           scriptLocation: inlineScript
           inlineScript: |
             set -euo pipefail
-            image=defradigital/java:jre-21
-            az acr import \
-              --subscription "$(subscriptionName)" \
-              --name "$ACR_NAME" \
-              --source "docker.io/$image" \
-              --image "$image" \
-              --username "$DOCKERHUB_USER" \
-              --password "$DOCKERHUB_TOKEN" \
-              --force
+            # jre 25 is for the Java 25 rollout
+            for image in defradigital/java:jre-21 defradigital/java:jre-25; do
+              az acr import \
+                --subscription "$(subscriptionName)" \
+                --name "$ACR_NAME" \
+                --source "docker.io/$image" \
+                --image "$image" \
+                --username "$DOCKERHUB_USER" \
+                --password "$DOCKERHUB_TOKEN" \
+                --force
+            done

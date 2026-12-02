@@ -1,4 +1,8 @@
 parameters:
+  - name: jdkVersion
+    displayName: JDK version for the Maven build (1.21 or 1.25)
+    type: string
+    default: '1.21'
   - name: mvnGoals
     type: string
     default: verify jacoco:report package
@@ -67,7 +71,7 @@ jobs:
           mavenPomFile: ${{ parameters.mavenPomFile }}
           mavenOptions: '-Xmx3072m $(MAVEN_OPTS)'
           javaHomeOption: 'JDKVersion'
-          jdkVersionOption: '1.21'
+          jdkVersionOption: '${{ parameters.jdkVersion }}'
           jdkArchitectureOption: 'x64'
           publishJUnitResults: true
           testResultsFiles: '**/surefire-reports/TEST-*.xml'

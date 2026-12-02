@@ -1,5 +1,9 @@
 ---
 parameters:
+  - name: jdkVersion
+    displayName: JDK version for the Maven build (1.21 or 1.25)
+    type: string
+    default: '1.21'
   - name: environmentName
     displayName: Environment
     type: string
@@ -155,6 +159,7 @@ stages:
         parameters:
           mvnGoals:  "${{ parameters.mvnGoals }}"
           mavenRegistry: "${{ parameters.mavenRegistry }}"
+          jdkVersion: "${{ parameters.jdkVersion }}"
 
   - ${{ if eq(parameters.sonarAnalysis, true) }}:
     - stage: SonarAnalysis
