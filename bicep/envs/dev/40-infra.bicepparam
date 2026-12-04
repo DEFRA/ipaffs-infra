@@ -103,7 +103,7 @@ param sqlParams = {
   elasticPoolName: 'DEVIMPDBSEP1401'
   maxSizeGiB: 128
   vCores: 4
-  maxVCorePerDatabase: 2
+  maxVCorePerDatabase: 4
 }
 
 param storageParams = {
