@@ -13,6 +13,8 @@ from urllib.error import URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
+from decommission_classic_search import SearchDecommission, is_search_object
+
 
 GUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 PROVIDER = r"[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+"
@@ -41,6 +43,10 @@ APP_SITE = "microsoft.web/sites"
 APP_SLOT = "microsoft.web/sites/slots"
 APP_PLAN = "microsoft.web/serverfarms"
 SERVICE_BUS_NAMESPACE = "microsoft.servicebus/namespaces"
+SQL_DATABASE = "microsoft.sql/servers/databases"
+SEARCH_INDEXER = "microsoft.search/searchservices/indexers"
+SEARCH_OBJECT_TYPES = {SEARCH_INDEXER, "microsoft.search/searchservices/indexes",
+                       "microsoft.search/searchservices/datasources"}
 LOGIC_WORKFLOW = "microsoft.logic/workflows"
 # The Classic inventory retires workflows before their connections and backing services.
 WORKFLOW_DEPENDENCIES = {"microsoft.web/connections", "microsoft.storage/storageaccounts", SERVICE_BUS_NAMESPACE}
@@ -143,6 +149,32 @@ def read_resources(path, subscription):
         seen.add(key)
         resources.append(resource_id)
     return resources
+
+
+def validate_search_order(resources):
+    search_services = set()
+    seen_search_targets = set()
+    seen_sql_database = False
+    for resource_id in resources:
+        kind = resource_type(resource_id).lower()
+        if kind == SQL_DATABASE:
+            seen_sql_database = True
+        if kind not in SEARCH_OBJECT_TYPES:
+            continue
+        if not is_search_object(resource_id):
+            raise DecommissionError(f"Invalid Azure Search object ID: {resource_id}")
+        service = resource_id.lower().rsplit("/", 2)[0]
+        search_services.add(service)
+        if kind == SEARCH_INDEXER:
+            if service in seen_search_targets or seen_sql_database:
+                raise DecommissionError(
+                    f"{resource_id}: list Search indexers before their indexes, data sources and SQL databases"
+                )
+        else:
+            seen_search_targets.add(service)
+    for resource_id in resources:
+        if resource_id.lower() in search_services:
+            raise DecommissionError(f"{resource_id}: a Search service and its data-plane objects cannot both be listed")
 
 
 def resource_type(resource_id):
@@ -451,7 +483,7 @@ def prepare_autoscale_delete(resource_id, target, disable_after_plan, subscripti
     return True
 
 
-def resource_states(resources, subscription, plan, sign_in, skipped):
+def resource_states(resources, subscription, plan, sign_in, skipped, search):
     states = []
     earlier_present = set()
     earlier_plans = set()
@@ -468,7 +500,12 @@ def resource_states(resources, subscription, plan, sign_in, skipped):
         sign_in.renew_if_due()
         entry = {"id": resource_id}
         try:
-            if kind_key in APP_SERVICE_TYPES:
+            if is_search_object(resource_id):
+                etag = search.inspect(resource_id)
+                exists = etag is not None
+                if exists:
+                    entry["etag"] = etag
+            elif kind_key in APP_SERVICE_TYPES:
                 exists, subnet_id = inspect_app_service(resource_id, subscription, kind_key, earlier_present)
                 entry["subnetId"] = subnet_id
                 if plan and subnet_id:
@@ -538,6 +575,11 @@ def read_plan(path, resources, subscription):
     for entry in entries:
         resource_id = entry["id"]
         kind = resource_type(resource_id).lower()
+        if is_search_object(resource_id):
+            etag = entry.get("etag")
+            if (entry["exists"] and (not isinstance(etag, str) or not etag)
+                    or not entry["exists"] and etag is not None):
+                raise DecommissionError(f"Plan lacks a valid Search object version for {resource_id}")
         if kind in APP_SERVICE_TYPES:
             subnet_id = entry.get("subnetId")
             if ("subnetId" not in entry or (subnet_id is not None and
@@ -655,6 +697,9 @@ def deletion_blocker(resource_id, unfinished):
             return f"earlier child deletion incomplete: {earlier_id}"
         if kind in WORKFLOW_DEPENDENCIES and resource_type(earlier_id).lower() == LOGIC_WORKFLOW:
             return f"earlier Logic workflow deletion incomplete: {earlier_id}"
+        # The allowlist retires Search indexers before their backing SQL databases.
+        if kind == SQL_DATABASE and resource_type(earlier_id).lower() == SEARCH_INDEXER:
+            return f"earlier Search indexer deletion incomplete: {earlier_id}"
     return None
 
 
@@ -663,21 +708,34 @@ def run(args):
     if not re.fullmatch(GUID, subscription) or not subscription.replace("-", "").strip("0"):
         raise DecommissionError("Expected subscription must be a nonzero GUID")
     resources = read_resources(args.list_path, subscription)
+    validate_search_order(resources)
+    search_resources = [resource_id for resource_id in resources if is_search_object(resource_id)]
     is_plan = args.mode == "plan"
     approved = {}
     if not is_plan:
         approved = {entry["id"]: entry for entry in read_plan(args.plan_file, resources, subscription)}
-    skipped = {resource_id.lower(): resource_id for resource_id, entry in approved.items() if not entry["exists"]}
+    skipped = {
+        resource_id.lower(): resource_id for resource_id, entry in approved.items()
+        if not entry["exists"] and not is_search_object(resource_id)
+    }
 
     # Renew once up front so a missing OIDC permission fails before any change.
     global pipeline_sign_in
     sign_in = pipeline_sign_in = PipelineSignIn()
     sign_in.renew_if_due()
     verify_subscription(subscription)
+    search = SearchDecommission(run_az, DecommissionError)
     if not is_plan:
-        print(f"Rechecking {len(resources) - len(skipped)} resources marked present in the approved plan. "
-              f"Skipping {len(skipped)} absent entries as deletion targets.", flush=True)
-    states = resource_states(resources, subscription, is_plan, sign_in, skipped)
+        print(f"Rechecking {len(resources) - len(skipped)} listed resources. "
+              f"Skipping {len(skipped)} ARM resources absent in the approved plan.", flush=True)
+    states = resource_states(resources, subscription, is_plan, sign_in, skipped, search)
+    present_search = {state["id"] for state in states if state["exists"] and is_search_object(state["id"])}
+    if not is_plan:
+        for state in states:
+            resource_id = state["id"]
+            if resource_id in present_search and state["etag"] != approved[resource_id].get("etag"):
+                raise DecommissionError(f"Search object changed after the plan: {resource_id}. Run a new plan.")
+    search.verify_dependencies(search_resources, present_search)
     if is_plan:
         if args.plan_file:
             plan = {
@@ -715,7 +773,10 @@ def run(args):
             continue
         try:
             sign_in.renew_if_due()
-            deleted += delete_resource(current, subscription, skipped_descendants[resource_id])
+            if is_search_object(resource_id):
+                deleted += search.delete(resource_id, current["etag"])
+            else:
+                deleted += delete_resource(current, subscription, skipped_descendants[resource_id])
         except DecommissionError as exc:
             failures[resource_id] = str(exc)
 
