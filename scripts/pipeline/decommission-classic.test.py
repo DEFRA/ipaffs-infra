@@ -9,7 +9,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
+
+import decommission_classic_search as search_decommission
 
 
 source = Path(__file__).with_name("decommission-classic.py")
@@ -18,6 +21,9 @@ decommission = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(decommission)
 
 SUBSCRIPTION = "11111111-1111-1111-1111-111111111111"
+TST_SUBSCRIPTION = "00f1225e-37c2-4c7b-bc71-634164b667c6"
+TST_CLASSIC_GROUP = f"/subscriptions/{TST_SUBSCRIPTION}/resourceGroups/TSTIMPINFRGP001"
+TST_CLASSIC_SEARCH = f"{TST_CLASSIC_GROUP}/providers/Microsoft.Search/searchServices/tstimpinfass001"
 OTHER_SUBSCRIPTION = "22222222-2222-2222-2222-222222222222"
 GROUP = f"/subscriptions/{SUBSCRIPTION}/resourceGroups/example"
 SERVER = f"{GROUP}/providers/Microsoft.Sql/servers/legacy"
@@ -52,11 +58,40 @@ class CheckedInListsTests(unittest.TestCase):
         lists = Path(__file__).with_name("decommission-classic") / "lists"
         subscriptions = {
             "snd": "e716414f-1f8e-48f1-8f56-65f35cfdafb6",
-            "tst": "00f1225e-37c2-4c7b-bc71-634164b667c6",
+            "tst": TST_SUBSCRIPTION,
         }
         for environment, subscription in subscriptions.items():
             with self.subTest(environment=environment):
                 decommission.read_resources(lists / f"{environment}.txt", subscription)
+
+    def test_tst_allowlist_has_only_the_approved_search_objects_on_the_classic_service(self):
+        lists = Path(__file__).with_name("decommission-classic") / "lists"
+        tst = decommission.read_resources(lists / "tst.txt", TST_SUBSCRIPTION)
+        kinds = {
+            "indexers": "indexer",
+            "indexes": "index",
+            "dataSources": "data-source",
+        }
+        families = (
+            "approved-establishment",
+            "economic-operators-private",
+            "economic-operators-public",
+            "legacy-notifications",
+            "notifications",
+        )
+        expected = {
+            f"{TST_CLASSIC_SEARCH}/{kind}/green-tst-{family}-{suffix}".lower()
+            for kind, suffix in kinds.items() for family in families
+        }
+        search_ids = {resource_id.lower() for resource_id in tst if "/providers/microsoft.search/" in resource_id.lower()}
+        self.assertEqual(expected, search_ids)
+        sql_server = f"{TST_CLASSIC_GROUP}/providers/Microsoft.Sql/servers/tstimpdbssqa001"
+        positions = {resource_id.lower(): index for index, resource_id in enumerate(tst)}
+        for color in ("blue", "green"):
+            database = f"{sql_server}/databases/countries-microservice-{color}".lower()
+            self.assertIn(database, positions)
+            self.assertLess(max(positions[target] for target in search_ids if "/indexers/" in target),
+                            positions[database])
 
 
 class DecommissionTests(unittest.TestCase):
@@ -947,6 +982,221 @@ class DecommissionTests(unittest.TestCase):
         self.assertEqual(1, status)
         self.assertIn("Cannot acquire exclusive lock", errors)
         self.assertEqual([DATABASE] * decommission.THROTTLE_ATTEMPTS, self.deletes)
+
+
+class SearchDecommissionTests(unittest.TestCase):
+    PARENT = TST_CLASSIC_SEARCH
+    INDEX = f"{PARENT}/indexes/green-tst-notifications-index"
+    INDEXER = f"{PARENT}/indexers/green-tst-notifications-indexer"
+    DATA_SOURCE = f"{PARENT}/dataSources/green-tst-notifications-data-source"
+    DATABASE = f"{TST_CLASSIC_GROUP}/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/countries-microservice-green"
+    ADMIN_KEY = "test-search-admin-key"
+
+    def setUp(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.resources = directory / "resources.txt"
+        self.plan = directory / "plan.json"
+        self.targets = [self.INDEXER, self.INDEX, self.DATA_SOURCE]
+        self.resources.write_text("\n".join(self.targets) + "\n", encoding="utf-8")
+        self.objects = {
+            self.http_path(self.INDEXER): {
+                "name": self.INDEXER.rsplit("/", 1)[-1],
+                "@odata.etag": '"indexer-v1"',
+                "targetIndexName": self.INDEX.rsplit("/", 1)[-1],
+                "dataSourceName": self.DATA_SOURCE.rsplit("/", 1)[-1],
+            },
+            self.http_path(self.INDEX): {
+                "name": self.INDEX.rsplit("/", 1)[-1],
+                "@odata.etag": '"index-v1"',
+            },
+            self.http_path(self.DATA_SOURCE): {
+                "name": self.DATA_SOURCE.rsplit("/", 1)[-1],
+                "@odata.etag": '"source-v1"',
+                "credentials": {"connectionString": "test-secret"},
+            },
+        }
+        self.aliases = []
+        self.denied = set()
+        self.before_delete = lambda path: None
+        self.deletes = []
+        self.mutations = []
+        self.enterContext(patch.dict(decommission.os.environ, {}, clear=True))
+        self.enterContext(patch.object(decommission.subprocess, "run", side_effect=self.fake_az))
+        self.enterContext(patch.object(search_decommission, "urlopen", side_effect=self.fake_urlopen))
+
+    @staticmethod
+    def http_path(resource_id):
+        collection, name = resource_id.rsplit("/", 2)[-2:]
+        return f"/{collection.lower()}('{name}')"
+
+    def fake_az(self, arguments, **kwargs):
+        self.assertEqual(TST_SUBSCRIPTION, arguments[arguments.index("--subscription") + 1])
+        command = arguments[1:4]
+        if command[:2] == ["account", "show"]:
+            return subprocess.CompletedProcess(arguments, 0, TST_SUBSCRIPTION, "")
+        if command == ["search", "admin-key", "show"]:
+            self.assertEqual("tstimpinfass001", arguments[arguments.index("--service-name") + 1])
+            self.assertEqual("tstimpinfrgp001", arguments[arguments.index("--resource-group") + 1].lower())
+            self.assertEqual("primaryKey", arguments[arguments.index("--query") + 1])
+            return subprocess.CompletedProcess(arguments, 0, self.ADMIN_KEY + "\n", "")
+        if command[:2] == ["resource", "show"]:
+            resource_id = arguments[arguments.index("--ids") + 1]
+            self.assertEqual(self.DATABASE, resource_id)
+            self.assertEqual("tsv", arguments[arguments.index("--output") + 1])
+            return subprocess.CompletedProcess(arguments, 0, self.DATABASE, "")
+        self.fail(f"Unexpected Azure CLI command: {arguments}")
+
+    def fake_urlopen(self, request, **kwargs):
+        url = urlsplit(request.full_url)
+        self.assertEqual("https", url.scheme)
+        self.assertEqual("tstimpinfass001.search.windows.net", url.netloc)
+        self.assertEqual(self.ADMIN_KEY, request.get_header("Api-key"))
+        path = url.path
+        version = "2026-04-01" if path == "/aliases" else "2025-09-01"
+        self.assertEqual({"api-version": [version]}, parse_qs(url.query))
+        method = request.get_method()
+        if path in self.denied:
+            raise self.http_error(request, 403)
+        if method == "DELETE":
+            self.mutations.append(path)
+            self.before_delete(path)
+        record = self.objects.get(path)
+        if method == "GET":
+            if path == "/aliases":
+                return self.search_response(request, {"value": self.aliases})
+            if path in ("/indexes", "/indexers", "/datasources"):
+                return self.search_response(request, {"value": [
+                    obj for obj_path, obj in self.objects.items() if obj_path.startswith(path + "(")
+                ]})
+            if record is None:
+                raise self.http_error(request, 404)
+            return self.search_response(request, record)
+        self.assertEqual("DELETE", method)
+        if record is None:
+            raise self.http_error(request, 404)
+        if request.get_header("If-match") != record["@odata.etag"]:
+            raise self.http_error(request, 412)
+        self.deletes.append(path)
+        del self.objects[path]
+        return self.search_response(request, None, status=204)
+
+    @staticmethod
+    def search_response(request, obj, *, status=200):
+        response = io.BytesIO(json.dumps(obj).encode())
+        response.status = status
+        response.geturl = lambda: request.full_url
+        return response
+
+    @staticmethod
+    def http_error(request, status):
+        codes = {403: "Forbidden", 404: "ResourceNotFound", 412: "PreconditionFailed"}
+        body = json.dumps({"error": {"code": codes[status], "message": request.full_url}}).encode()
+        return HTTPError(request.full_url, status, codes[status], {}, io.BytesIO(body))
+
+    def execute(self, mode):
+        output, errors = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            status = decommission.main([
+                mode, str(self.resources), TST_SUBSCRIPTION, "--plan-file", str(self.plan),
+            ])
+        return status, output.getvalue(), errors.getvalue()
+
+    def plan_successfully(self):
+        status, output, errors = self.execute("plan")
+        self.assertEqual(0, status, errors)
+        self.assertEqual([], self.mutations)
+        return output
+
+    def test_plan_records_only_approved_search_ids_and_etags_without_mutating(self):
+        output = self.plan_successfully()
+        plan_text = self.plan.read_text(encoding="utf-8")
+        plan = json.loads(plan_text)
+        self.assertEqual(self.targets, [entry["id"] for entry in plan["resources"]])
+        for resource_id, entry in zip(self.targets, plan["resources"]):
+            self.assertTrue(entry["exists"])
+            self.assertEqual(self.objects[self.http_path(resource_id)]["@odata.etag"], entry["etag"])
+            self.assertIn(resource_id, output)
+        self.assertNotIn(self.ADMIN_KEY, plan_text + output)
+        self.assertNotIn("test-secret", plan_text + output)
+
+    def test_delete_uses_approved_order_then_reruns_without_mutation(self):
+        self.plan_successfully()
+        status, _, errors = self.execute("delete")
+        self.assertEqual(0, status, errors)
+        self.assertEqual([self.http_path(target) for target in self.targets], self.deletes)
+        self.mutations.clear()
+        status, _, errors = self.execute("delete")
+        self.assertEqual(0, status, errors)
+        self.assertEqual([], self.mutations)
+
+    def test_plan_rejects_unlisted_indexer_and_alias_dependencies(self):
+        with self.subTest("unlisted indexer"):
+            path = self.http_path(self.INDEXER)
+            self.objects["/indexers('retained-indexer')"] = dict(self.objects[path], name="retained-indexer")
+            status, _, errors = self.execute("plan")
+            self.assertEqual(1, status)
+            self.assertIn("retained-indexer", errors)
+            self.assertFalse(self.plan.exists())
+            del self.objects["/indexers('retained-indexer')"]
+        with self.subTest("retained alias"):
+            self.aliases = [{"name": "retained-alias", "indexes": [self.INDEX.rsplit("/", 1)[-1]]}]
+            status, _, errors = self.execute("plan")
+            self.assertEqual(1, status)
+            self.assertIn("retained-alias", errors)
+            self.assertFalse(self.plan.exists())
+        self.assertEqual([], self.mutations)
+
+    def test_plan_rejects_an_approved_indexer_repointed_to_a_retained_index(self):
+        path = self.http_path(self.INDEXER)
+        self.objects[path]["targetIndexName"] = "blue-tst-notifications-index"
+        status, _, errors = self.execute("plan")
+        self.assertEqual(1, status)
+        self.assertIn("blue-tst-notifications-index", errors)
+        self.assertFalse(self.plan.exists())
+        self.assertEqual([], self.mutations)
+
+    def test_delete_rejects_approved_object_drift_before_any_mutation(self):
+        self.plan_successfully()
+        self.objects[self.http_path(self.INDEX)]["@odata.etag"] = '"index-v2"'
+        status, _, errors = self.execute("delete")
+        self.assertEqual(1, status)
+        self.assertIn(self.INDEX, errors)
+        self.assertEqual([], self.mutations)
+
+    def test_indexer_etag_race_blocks_deletes_of_search_dependencies_and_listed_sql(self):
+        self.resources.write_text("\n".join([*self.targets, self.DATABASE]) + "\n", encoding="utf-8")
+        self.plan_successfully()
+        path = self.http_path(self.INDEXER)
+
+        def update_indexer(about_to_delete):
+            if about_to_delete == path:
+                self.objects[path]["@odata.etag"] = '"indexer-v2"'
+
+        self.before_delete = update_indexer
+        status, _, errors = self.execute("delete")
+        self.assertEqual(1, status)
+        self.assertIn(self.INDEXER, errors)
+        self.assertIn(f"Blocked {self.DATABASE}", errors)
+        self.assertEqual([path], self.mutations)
+        self.assertEqual([], self.deletes)
+
+    def test_delete_rejects_search_object_that_was_absent_in_plan(self):
+        path = self.http_path(self.INDEXER)
+        indexer = self.objects.pop(path)
+        self.plan_successfully()
+        self.objects[path] = indexer
+        status, _, errors = self.execute("delete")
+        self.assertEqual(1, status)
+        self.assertIn(self.INDEXER, errors)
+        self.assertEqual([], self.mutations)
+
+    def test_delete_rejects_data_plane_permission_failure_before_any_mutation(self):
+        self.plan_successfully()
+        self.denied.add(self.http_path(self.INDEX))
+        status, _, errors = self.execute("delete")
+        self.assertEqual(1, status)
+        self.assertIn("403", errors)
+        self.assertEqual([], self.mutations)
 
 
 class PipelineSignInTests(unittest.TestCase):

@@ -62,9 +62,11 @@ stages:
                 instructions: >-
                   Review the Plan ${{ parameters.environmentName }} stage in this run.
                   For TST, also review the completed SND deletion in this run.
-                  Check the listed resource IDs, app VNet disconnects, plan membership
-                  and autoscale changes against the reviewed Classic inventory. Approval
-                  allows the listed disconnects, autoscale disables and resource deletions in
+                  Check the listed resource paths, app VNet disconnects, plan membership
+                  and autoscale changes against the reviewed Classic inventory.
+                  For TST, verify the green Search indexers, indexes and data sources
+                  and their deletion order before any backing SQL databases.
+                  Approval allows the listed disconnects, autoscale disables and deletions in
                   ${{ parameters.environmentName }}. Reject to stop the run here.
                 onTimeout: reject
 

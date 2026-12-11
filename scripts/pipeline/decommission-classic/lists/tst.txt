@@ -1,6 +1,25 @@
-# AZR-TST Classic resources marked Delete in the 9 November 2026 inventory.
-# Keep the groups in deletion order and use one full ARM resource ID per line.
+# AZR-TST Classic resources marked Delete in the 9 November 2026 inventory and approved follow-ups.
+# Keep groups in deletion order and use one full resource path per line.
 # Stop TSTIMPWEBAFA001 with the TST stop pipeline before running the deletion plan.
+
+# Green Azure AI Search objects on Classic TST
+# The runner uses these scoped paths to delete objects through the Search data plane.
+# Delete indexers before indexes and data sources. Backing SQL databases are listed below.
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexers/green-tst-approved-establishment-indexer
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexers/green-tst-economic-operators-private-indexer
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexers/green-tst-economic-operators-public-indexer
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexers/green-tst-legacy-notifications-indexer
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexers/green-tst-notifications-indexer
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexes/green-tst-approved-establishment-index
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexes/green-tst-economic-operators-private-index
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexes/green-tst-economic-operators-public-index
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexes/green-tst-legacy-notifications-index
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/indexes/green-tst-notifications-index
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/dataSources/green-tst-approved-establishment-data-source
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/dataSources/green-tst-economic-operators-private-data-source
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/dataSources/green-tst-economic-operators-public-data-source
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/dataSources/green-tst-legacy-notifications-data-source
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Search/searchServices/tstimpinfass001/dataSources/green-tst-notifications-data-source
 
 # Microsoft.Insights/autoscaleSettings
 # Disabled rules for App Service plans verified absent in Azure.
@@ -641,6 +660,8 @@
 /subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/commoditycode-microservice-blue_old
 /subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/commoditycode-microservice-green
 /subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/commoditycode-microservice-green_old
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/countries-microservice-blue
+/subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/countries-microservice-green
 /subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/decision-microservice-green
 /subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/fieldconfig-microservice-green
 /subscriptions/00f1225e-37c2-4c7b-bc71-634164b667c6/resourceGroups/TSTIMPINFRGP001/providers/Microsoft.Sql/servers/tstimpdbssqa001/databases/laboratories-microservice-green
