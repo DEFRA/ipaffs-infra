@@ -67,3 +67,21 @@ stages:
                     azureSubscription: ${{ variables.serviceConnection }}
                     scriptType: bash
                     scriptPath: scripts/pipeline/run-hooks.sh
+
+                - ${{ if or(eq(parameters.environmentName, 'TST'), eq(parameters.environmentName, 'PRE'), eq(parameters.environmentName, 'PRD')) }}:
+                  - task: AzureCLI@2
+                    name: RunClassicFieldConfigHook
+                    displayName: Run Classic Field Config database hook
+                    env:
+                      ENVIRONMENT: ${{ lower(parameters.environmentName) }}
+                      SUBSCRIPTION_ID: $(classicSubscriptionId)
+                      RESOURCE_GROUP_NAME: $(classicResourceGroupName)
+                      ${{ if or(eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(parameters.applyOnBranch, true), and(eq(parameters.allowTaggedDeployments, true), startsWith(variables['Build.SourceBranch'], 'refs/tags/'))) }}:
+                        DRY_RUN: "false"
+                      ${{ else }}:
+                        DRY_RUN: "true"
+                    inputs:
+                      azureSubscription: ${{ variables.classicServiceConnection }}
+                      scriptType: bash
+                      scriptPath: scripts/hooks/15-delete-fieldconfig-databases.sh
+                      scriptArguments: classic

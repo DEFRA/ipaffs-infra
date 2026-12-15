@@ -9,6 +9,7 @@ export PATH="${test_dir}:${PATH}"
 export AZ_CALLS="${test_dir}/az-calls"
 export DATABASE_PRESENT="${test_dir}/database-present"
 export FEATURE_DATABASE_PRESENT="${test_dir}/feature-database-present"
+export GREEN_DATABASE_PRESENT="${test_dir}/green-database-present"
 
 cat > "${test_dir}/az" <<'AZ'
 #!/usr/bin/env bash
@@ -17,6 +18,7 @@ echo "$*" >> "${AZ_CALLS}"
 database_present="${DATABASE_PRESENT}"
 case "$5" in
   */fieldconfig-microservice-blue-imta-21884) database_present="${FEATURE_DATABASE_PRESENT}" ;;
+  */fieldconfig-microservice-green) database_present="${GREEN_DATABASE_PRESENT}" ;;
 esac
 case "$1 $2 $3" in
   "sql db show")
@@ -56,7 +58,7 @@ chmod +x "${test_dir}/az"
 run_hook() {
   : > "${AZ_CALLS}"
   ENVIRONMENT="$1" SUBSCRIPTION_ID="$2" RESOURCE_GROUP_NAME="$3" DRY_RUN="$4" \
-    SCENARIO="${5:-}" bash "${hook}"
+    SCENARIO="${5:-}" bash "${hook}" "${@:6}"
 }
 
 expect_failure() {
@@ -69,24 +71,36 @@ expect_failure() {
 }
 
 check_scope() {
-  local environment="$1" subscription="$2" group="$3" server="$4" database_id
-  database_id="/subscriptions/${subscription}/resourceGroups/${group}/providers/Microsoft.Sql/servers/${server}/databases/fieldconfig-microservice-blue"
-  [[ "$(run_hook "${environment}" "${subscription}" "${group}" "")" == "Would delete ${database_id}" ]]
-  grep -qxF "sql db show --ids ${database_id} --subscription ${subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
-  [[ "$(wc -l < "${AZ_CALLS}")" -eq 1 && -f "${DATABASE_PRESENT}" ]]
+  local environment="$1" subscription="$2" group="$3" server="$4" scope="${5:-modern}"
+  local server_id="/subscriptions/${subscription}/resourceGroups/${group}/providers/Microsoft.Sql/servers/${server}"
+  local expected=("${server_id}/databases/fieldconfig-microservice-blue")
+  if [[ "${scope}" == "classic" && "${environment}" != "tst" ]]; then
+    expected+=("${server_id}/databases/fieldconfig-microservice-green")
+  fi
+
+  local output database_id
+  output="$(run_hook "${environment}" "${subscription}" "${group}" "" "" "${scope}")"
+  for database_id in "${expected[@]}"; do
+    grep -qxF "Would delete ${database_id}" <<<"${output}"
+    grep -qxF "sql db show --ids ${database_id} --subscription ${subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
+  done
+  [[ "$(wc -l < "${AZ_CALLS}")" -eq "${#expected[@]}" && -f "${DATABASE_PRESENT}" && -f "${GREEN_DATABASE_PRESENT}" ]]
 }
 
 dev_subscription='f27f4f47-2766-40c8-8450-f585675f76a2'
 tst_subscription='0022ef8e-d44e-49c5-8cfd-5e8e9c6e913e'
 pre_subscription='3978eb4f-add1-415d-839b-db398e65a7d9'
 prd_subscription='5f38dc6f-69b9-4d1b-9000-7e0b8277e515'
+classic_tst_subscription='00f1225e-37c2-4c7b-bc71-634164b667c6'
+classic_pre_subscription='81ca326e-6270-418a-b764-e02a4ca60457'
+classic_prd_subscription='79ee8c9c-33d7-4074-9f4c-a13f07c62a33'
 dev_target=(dev "${dev_subscription}" devimpinfrg1401 false)
 dev_database="/subscriptions/${dev_subscription}/resourceGroups/DEVIMPINFRG1401/providers/Microsoft.Sql/servers/DEVIMPDBSSQ1401/databases/fieldconfig-microservice-blue"
 feature_database="${dev_database}-imta-21884"
 prd_target=(prd "${prd_subscription}" prdimpinfrg1401 false)
 prd_database="/subscriptions/${prd_subscription}/resourceGroups/PRDIMPINFRG1401/providers/Microsoft.Sql/servers/PRDIMPDBSSQ1401/databases/fieldconfig-microservice-blue"
 
-touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}"
+touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}" "${GREEN_DATABASE_PRESENT}"
 [[ "$(run_hook dev "${dev_subscription}" DEVIMPINFRG1401 true)" == "Would delete ${dev_database}"$'\n'"Would delete ${feature_database}" ]]
 grep -qxF "sql db show --ids ${dev_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
 grep -qxF "sql db show --ids ${feature_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
@@ -94,8 +108,17 @@ grep -qxF "sql db show --ids ${feature_database} --subscription ${dev_subscripti
 check_scope tst "${tst_subscription}" TSTIMPINFRG1401 TSTIMPDBSSQ1401
 check_scope pre "${pre_subscription}" PREIMPINFRG1401 PREIMPDBSSQ1401
 check_scope prd "${prd_subscription}" PRDIMPINFRG1401 PRDIMPDBSSQ1401
+check_scope tst "${classic_tst_subscription}" TSTIMPINFRGP001 TSTIMPDBSSQA001 classic
+check_scope pre "${classic_pre_subscription}" PREIMPINFRGP001 PREIMPDBSSQA001 classic
+check_scope prd "${classic_prd_subscription}" PRDIMPINFRGP001 PRDIMPDBSSQA001 classic
 
-expect_failure "Expected ENVIRONMENT" snd "${dev_subscription}" DEVIMPINFRG1401 false
+expect_failure "Unsupported SQL scope" snd "${dev_subscription}" DEVIMPINFRG1401 false
+[[ ! -s "${AZ_CALLS}" ]]
+expect_failure "Unsupported SQL scope" dev "${dev_subscription}" DEVIMPINFRG1401 false "" classic
+[[ ! -s "${AZ_CALLS}" ]]
+expect_failure "does not match" prd "${prd_subscription}" PRDIMPINFRGP001 false "" classic
+[[ ! -s "${AZ_CALLS}" ]]
+expect_failure "does not match" pre "${classic_pre_subscription}" PREIMPINFRGP002 false "" classic
 [[ ! -s "${AZ_CALLS}" ]]
 expect_failure "does not match" prd "${pre_subscription}" PRDIMPINFRG1401 false
 [[ ! -s "${AZ_CALLS}" ]]
