@@ -27,6 +27,10 @@ parameters:
     type: string
     default: master
 
+  - name: manifestPlatformRelease
+    type: string
+    default: ''
+
   - name: runPlaywrightTests
     type: boolean
     default: false
@@ -260,3 +264,4 @@ stages:
             serviceRuntime: node
             manifestBranch: "${{ parameters.manifestBranch }}"
             manifestTrunkBranch: "${{ parameters.manifestTrunkBranch }}"
+            manifestPlatformRelease: "${{ parameters.manifestPlatformRelease }}"
