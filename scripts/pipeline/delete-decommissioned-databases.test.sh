@@ -13,6 +13,8 @@ export CLASSIC_BLUE_DATABASE_PRESENT="${test_dir}/classic-blue-database-present"
 export GREEN_DATABASE_PRESENT="${test_dir}/green-database-present"
 export COUNTRIES_BLUE_DATABASE_PRESENT="${test_dir}/countries-blue-database-present"
 export COUNTRIES_GREEN_DATABASE_PRESENT="${test_dir}/countries-green-database-present"
+export PERMISSIONS_BLUE_PRESENT="${test_dir}/permissions-blue-present"
+export PERMISSIONS_GREEN_PRESENT="${test_dir}/permissions-green-present"
 
 cat > "${test_dir}/az" <<'AZ'
 #!/usr/bin/env bash
@@ -25,6 +27,8 @@ case "$5" in
   */fieldconfig-microservice-green) database_present="${GREEN_DATABASE_PRESENT}" ;;
   */countries-microservice-blue) database_present="${COUNTRIES_BLUE_DATABASE_PRESENT}" ;;
   */countries-microservice-green) database_present="${COUNTRIES_GREEN_DATABASE_PRESENT}" ;;
+  */permissions-blue) database_present="${PERMISSIONS_BLUE_PRESENT}" ;;
+  */permissions-green) database_present="${PERMISSIONS_GREEN_PRESENT}" ;;
 esac
 case "$1 $2 $3" in
   "sql db show")
@@ -60,6 +64,7 @@ case "$1 $2 $3" in
 esac
 AZ
 chmod +x "${test_dir}/az"
+touch "${PERMISSIONS_BLUE_PRESENT}" "${PERMISSIONS_GREEN_PRESENT}"
 
 run_hook() {
   : > "${AZ_CALLS}"
@@ -84,12 +89,16 @@ check_scope() {
   local expected=("${server_id}/databases/fieldconfig-microservice-blue")
   if [[ -n "${classic_subscription}" ]]; then
     local classic_server_id="/subscriptions/${classic_subscription}/resourceGroups/${classic_group}/providers/Microsoft.Sql/servers/${classic_server}"
-    expected+=("${classic_server_id}/databases/fieldconfig-microservice-blue")
+    expected+=(
+      "${classic_server_id}/databases/fieldconfig-microservice-blue"
+      "${classic_server_id}/databases/permissions-blue"
+    )
     if [[ "${environment}" != "tst" ]]; then
       expected+=(
         "${classic_server_id}/databases/fieldconfig-microservice-green"
         "${classic_server_id}/databases/countries-microservice-blue"
         "${classic_server_id}/databases/countries-microservice-green"
+        "${classic_server_id}/databases/permissions-green"
       )
     fi
   fi
@@ -128,6 +137,7 @@ grep -qxF "sql db show --ids ${feature_database} --subscription ${dev_subscripti
 check_scope tst "${tst_subscription}" TSTIMPINFRG1401 TSTIMPDBSSQ1401 "${classic_tst_subscription}" TSTIMPINFRGP001 TSTIMPDBSSQA001
 check_scope pre "${pre_subscription}" PREIMPINFRG1401 PREIMPDBSSQ1401 "${classic_pre_subscription}" PREIMPINFRGP001 PREIMPDBSSQA001
 check_scope prd "${prd_subscription}" PRDIMPINFRG1401 PRDIMPDBSSQ1401 "${classic_prd_subscription}" PRDIMPINFRGP001 PRDIMPDBSSQA001
+check_scope tst "${tst_subscription}" TSTIMPINFRG1401 TSTIMPDBSSQ1401
 
 expect_failure "Unsupported SQL scope" snd "${dev_subscription}" DEVIMPINFRG1401 false
 [[ ! -s "${AZ_CALLS}" ]]
@@ -177,17 +187,21 @@ classic_prd_blue="/subscriptions/${classic_prd_subscription}/resourceGroups/PRDI
 classic_prd_green="${classic_prd_blue%-blue}-green"
 classic_prd_countries_blue="${classic_prd_blue%/*}/countries-microservice-blue"
 classic_prd_countries_green="${classic_prd_countries_blue%-blue}-green"
+classic_prd_permissions_blue="${classic_prd_blue%/*}/permissions-blue"
+classic_prd_permissions_green="${classic_prd_blue%/*}/permissions-green"
 output="$(run_hook "${classic_prd_target[@]}")"
 for database_id in "${prd_database}" "${classic_prd_blue}" "${classic_prd_green}" \
-    "${classic_prd_countries_blue}" "${classic_prd_countries_green}"; do
+    "${classic_prd_countries_blue}" "${classic_prd_countries_green}" \
+    "${classic_prd_permissions_blue}" "${classic_prd_permissions_green}"; do
   subscription_path="${database_id#/subscriptions/}"
   grep -qxF "Deleted ${database_id}" <<<"${output}"
   grep -qxF "sql db delete --ids ${database_id} --subscription ${subscription_path%%/*} --only-show-errors --yes -o none" "${AZ_CALLS}"
 done
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 10 && ! -f "${DATABASE_PRESENT}" &&
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 14 && ! -f "${DATABASE_PRESENT}" &&
    ! -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && ! -f "${GREEN_DATABASE_PRESENT}" &&
-   ! -f "${COUNTRIES_BLUE_DATABASE_PRESENT}" && ! -f "${COUNTRIES_GREEN_DATABASE_PRESENT}" ]]
+   ! -f "${COUNTRIES_BLUE_DATABASE_PRESENT}" && ! -f "${COUNTRIES_GREEN_DATABASE_PRESENT}" &&
+   ! -f "${PERMISSIONS_BLUE_PRESENT}" && ! -f "${PERMISSIONS_GREEN_PRESENT}" ]]
 run_hook "${classic_prd_target[@]}" > /dev/null
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 5 ]]
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 7 ]]
 
 echo "All decommissioned database hook checks passed"

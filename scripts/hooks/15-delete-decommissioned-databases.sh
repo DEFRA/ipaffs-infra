@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retire the allowlisted Field Config and Countries SQL databases.
+# Retire allowlisted SQL databases on modern and Classic servers.
 set -euo pipefail
 
 fail() {
@@ -39,6 +39,11 @@ add_database_targets() {
   local environment_prefix
   environment_prefix="$(tr '[:lower:]' '[:upper:]' <<<"${ENVIRONMENT}")"
   if [[ "${scope}" == "classic" ]]; then
+    # IMTA-21925: Permissions green remains only in PRE and PRD Classic.
+    database_names+=(permissions-blue)
+    case "${ENVIRONMENT}" in
+      pre|prd) database_names+=(permissions-green) ;;
+    esac
     allowed_group="${environment_prefix}IMPINFRGP001"
     allowed_server="${environment_prefix}IMPDBSSQA001"
     if [[ "${ENVIRONMENT}" != "tst" ]]; then
