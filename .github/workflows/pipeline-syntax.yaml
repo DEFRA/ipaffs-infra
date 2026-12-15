@@ -118,6 +118,10 @@ jobs:
         shell: bash
         run: bash scripts/pipeline/update-manifest-service-values.test.sh
 
+      - name: Test deployment hook runner
+        shell: bash
+        run: bash scripts/pipeline/run-hooks.test.sh
+
       - name: Test decommissioned secret deletion hook
         shell: bash
         run: bash scripts/pipeline/delete-decommissioned-secrets.test.sh

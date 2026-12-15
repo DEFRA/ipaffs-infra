@@ -3,6 +3,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="${script_dir}/../hooks/15-delete-fieldconfig-databases.sh"
+classic_hook="${script_dir}/../hooks/classic/15-delete-fieldconfig-databases.sh"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "${test_dir}"' EXIT
 export PATH="${test_dir}:${PATH}"
@@ -56,9 +57,13 @@ AZ
 chmod +x "${test_dir}/az"
 
 run_hook() {
+  local entry_point="${hook}"
+  if [[ "${6:-}" == "classic" ]]; then
+    entry_point="${classic_hook}"
+  fi
   : > "${AZ_CALLS}"
   ENVIRONMENT="$1" SUBSCRIPTION_ID="$2" RESOURCE_GROUP_NAME="$3" DRY_RUN="$4" \
-    SCENARIO="${5:-}" bash "${hook}" "${@:6}"
+    SCENARIO="${5:-}" bash "${entry_point}"
 }
 
 expect_failure() {

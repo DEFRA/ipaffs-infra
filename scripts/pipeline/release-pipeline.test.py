@@ -230,8 +230,7 @@ class ReleasePipelineTests(unittest.TestCase):
             for item in mappings(stage):
                 if item.get("task") == "AzureCLI@2":
                     connection = item["inputs"]["azureSubscription"]
-                    uses_classic = name.endswith("DeployClassic") or item.get("name") == "RunClassicFieldConfigHook"
-                    expected = variables["classicServiceConnection" if uses_classic else "serviceConnection"]
+                    expected = variables["classicServiceConnection" if name.endswith("DeployClassic") else "serviceConnection"]
                     if item.get("name") == "AksKubeletAcrPull":
                         expected = variables["acrGroupsServiceConnection"]
                     self.assertEqual(expected, connection, (name, item.get("name")))
@@ -268,7 +267,7 @@ class ReleasePipelineTests(unittest.TestCase):
                     self.assertTrue(TEMPLATES.evaluate(guard, {
                         "variables": {"Build.SourceBranch": "refs/tags/42"}}),
                         (stage["stage"], entry.get("name"), guard))
-                if entry.get("name") in ("RunHooks", "RunClassicFieldConfigHook"):
+                if entry.get("name") == "RunHooks":
                     self.assertEqual("false", entry["env"]["DRY_RUN"])
 
     def test_hooks_retain_dry_run_defaults_and_the_existing_branch_override(self):
@@ -278,27 +277,24 @@ class ReleasePipelineTests(unittest.TestCase):
                     stage, = TEMPLATES.expand_stages("pipelines/stages/run-hooks.yaml", {
                         "environmentName": "PRE", "allowTaggedDeployments": tagged,
                         "applyOnBranch": branch_override}, reference)
-                    tasks = {entry["name"]: entry for entry in mappings(stage)
-                             if entry.get("name") in ("RunHooks", "RunClassicFieldConfigHook")}
-                    self.assertEqual({"RunHooks", "RunClassicFieldConfigHook"}, set(tasks))
+                    task, = [entry for entry in mappings(stage) if entry.get("name") == "RunHooks"]
                     applies = reference == "refs/heads/main" or branch_override or tagged and reference.startswith("refs/tags/")
-                    for task in tasks.values():
-                        self.assertEqual(str(not applies).lower(), task["env"]["DRY_RUN"])
+                    self.assertEqual(str(not applies).lower(), task["env"]["DRY_RUN"])
 
-    def test_classic_fieldconfig_hook_uses_the_classic_deployment_scope(self):
+    def test_hook_runner_receives_classic_scope_for_tst_pre_and_prd(self):
         for environment in ("DEV", "TST", "PRE", "PRD"):
             stage, = TEMPLATES.expand_stages("pipelines/stages/run-hooks.yaml", {"environmentName": environment})
-            tasks = [entry for entry in mappings(stage) if entry.get("name") == "RunClassicFieldConfigHook"]
+            task, = [entry for entry in mappings(stage) if entry.get("task") == "AzureCLI@2"]
+            self.assertEqual("RunHooks", task["name"])
+            self.assertEqual("scripts/pipeline/run-hooks.sh", task["inputs"]["scriptPath"])
+            self.assertEqual("$(subscriptionId)", task["env"]["SUBSCRIPTION_ID"])
+            self.assertEqual("$(resourceGroupName)", task["env"]["RESOURCE_GROUP_NAME"])
             if environment == "DEV":
-                self.assertEqual([], tasks)
-                continue
-
-            task, = tasks
-            self.assertEqual(environment.lower(), task["env"]["ENVIRONMENT"])
-            self.assertEqual("$(classicSubscriptionId)", task["env"]["SUBSCRIPTION_ID"])
-            self.assertEqual("$(classicResourceGroupName)", task["env"]["RESOURCE_GROUP_NAME"])
-            self.assertEqual("scripts/hooks/15-delete-fieldconfig-databases.sh", task["inputs"]["scriptPath"])
-            self.assertEqual("classic", task["inputs"]["scriptArguments"])
+                self.assertNotIn("CLASSIC_SUBSCRIPTION_ID", task["env"])
+                self.assertNotIn("CLASSIC_RESOURCE_GROUP_NAME", task["env"])
+            else:
+                self.assertEqual("$(classicSubscriptionId)", task["env"]["CLASSIC_SUBSCRIPTION_ID"])
+                self.assertEqual("$(classicResourceGroupName)", task["env"]["CLASSIC_RESOURCE_GROUP_NAME"])
 
 
 if __name__ == "__main__":
