@@ -1,13 +1,13 @@
-# IMTA-21911: Inventory for future PRE Classic Field Config decommissioning.
-# Delete the apps before their identities. PRE Training uses separate resources.
-/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/fieldconfig-microservice-blue-pre
-/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/fieldconfig-microservice-green-pre
-/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-fieldconfig-microservice
-/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-fieldconfig-sql
-
 # IMTA-21925: Inventory for future PRE Classic Permissions decommissioning.
 # Delete the stopped apps before their identities. PRE Training uses separate resources.
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/permissions-blue-pre
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/permissions-green-pre
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-permissions
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-permissions-sql
+
+# IMTA-21911: Inventory for future PRE Classic Field Config decommissioning.
+# Delete the apps before their identities. PRE Training uses separate resources.
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/fieldconfig-microservice-blue-pre
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/fieldconfig-microservice-green-pre
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-fieldconfig-microservice
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-fieldconfig-sql
