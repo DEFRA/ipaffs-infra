@@ -120,7 +120,7 @@ jobs:
                   git config user.email "ipaffs-ci-bot@defra.gov.uk"
 
                   service_base="services/${SERVICE_NAME}/base.yaml"
-                  if [[ -n "${MANIFEST_PLATFORM_RELEASE}" ]]; then
+                  if [[ -n "${MANIFEST_PLATFORM_RELEASE:-}" ]]; then
                     platform_base="platform/${MANIFEST_PLATFORM_RELEASE}/base.yaml"
                     if ! git diff --quiet -- "${platform_base}"; then
                       git add -- "${platform_base}"
