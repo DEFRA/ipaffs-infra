@@ -59,6 +59,9 @@ stages:
                     HOOKS_DIR: scripts/hooks
                     SUBSCRIPTION_ID: $(subscriptionId)
                     RESOURCE_GROUP_NAME: $(resourceGroupName)
+                    ${{ if or(eq(parameters.environmentName, 'TST'), eq(parameters.environmentName, 'PRE'), eq(parameters.environmentName, 'PRD')) }}:
+                      CLASSIC_SUBSCRIPTION_ID: $(classicSubscriptionId)
+                      CLASSIC_RESOURCE_GROUP_NAME: $(classicResourceGroupName)
                     ${{ if or(eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(parameters.applyOnBranch, true), and(eq(parameters.allowTaggedDeployments, true), startsWith(variables['Build.SourceBranch'], 'refs/tags/'))) }}:
                       DRY_RUN: "false"
                     ${{ else }}:

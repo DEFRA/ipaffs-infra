@@ -281,6 +281,21 @@ class ReleasePipelineTests(unittest.TestCase):
                     applies = reference == "refs/heads/main" or branch_override or tagged and reference.startswith("refs/tags/")
                     self.assertEqual(str(not applies).lower(), task["env"]["DRY_RUN"])
 
+    def test_hook_runner_receives_classic_scope_for_tst_pre_and_prd(self):
+        for environment in ("DEV", "TST", "PRE", "PRD"):
+            stage, = TEMPLATES.expand_stages("pipelines/stages/run-hooks.yaml", {"environmentName": environment})
+            task, = [entry for entry in mappings(stage) if entry.get("task") == "AzureCLI@2"]
+            self.assertEqual("RunHooks", task["name"])
+            self.assertEqual("scripts/pipeline/run-hooks.sh", task["inputs"]["scriptPath"])
+            self.assertEqual("$(subscriptionId)", task["env"]["SUBSCRIPTION_ID"])
+            self.assertEqual("$(resourceGroupName)", task["env"]["RESOURCE_GROUP_NAME"])
+            if environment == "DEV":
+                self.assertNotIn("CLASSIC_SUBSCRIPTION_ID", task["env"])
+                self.assertNotIn("CLASSIC_RESOURCE_GROUP_NAME", task["env"])
+            else:
+                self.assertEqual("$(classicSubscriptionId)", task["env"]["CLASSIC_SUBSCRIPTION_ID"])
+                self.assertEqual("$(classicResourceGroupName)", task["env"]["CLASSIC_RESOURCE_GROUP_NAME"])
+
 
 if __name__ == "__main__":
     unittest.main()
