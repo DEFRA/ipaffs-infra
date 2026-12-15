@@ -143,9 +143,14 @@ PATH="${fake_bin}:${PATH}" ENVIRONMENT=tst DECOMMISSIONED_SECRETS_FILE="${work_d
   bash "${hook_path}" > /dev/null 2>&1
 check "missing list fails" "1" "$?"
 
-PATH="${fake_bin}:${PATH}" ENVIRONMENT=tst \
+PATH="${fake_bin}:${PATH}" ENVIRONMENT=tst DRY_RUN=true \
+  FAKE_SECRETS="countriesDatabasePassword,fieldConfigDatabasePassword,fieldConfigDatabasePasswordNew,legacyDatabasePassword1,legacyDatabasePassword2" \
   bash "${hook_path}" > "${work_dir}/default.log" 2>&1
-check "default list is the committed one" "true" "$(contains "${work_dir}/default.log" "Checking 2 decommissioned secret(s) in TSTIMPINFKV1401 (DryRun=true)")"
+check "default list exits 0" "0" "$?"
+check "default list retains the countries secret" "true" "$(contains "${work_dir}/default.log" "Would delete countriesDatabasePassword from TSTIMPINFKV1401")"
+check "default list includes the first fieldconfig secret" "true" "$(contains "${work_dir}/default.log" "Would delete fieldConfigDatabasePassword from TSTIMPINFKV1401")"
+check "default list includes the second fieldconfig secret" "true" "$(contains "${work_dir}/default.log" "Would delete fieldConfigDatabasePasswordNew from TSTIMPINFKV1401")"
+check "default list leaves shared database secrets alone" "false" "$(contains "${work_dir}/default.log" "Would delete legacyDatabasePassword")"
 
 if [[ ${failures} -gt 0 ]]; then
   echo "${failures} check(s) failed"
