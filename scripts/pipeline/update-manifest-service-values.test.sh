@@ -364,6 +364,94 @@ EOF
     "# AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY." "$(head -n 1 "${feature_file}")"
 done
 
+# A platform service publishes its image to the existing platform release.
+case_root="${work_dir}/platform-release"
+manifest_root="${case_root}/manifest"
+service_root="${case_root}/service"
+platform_file="${manifest_root}/platform/example-platform/base.yaml"
+service_file="${manifest_root}/services/example-service/base.yaml"
+write_source_values "${service_root}"
+mkdir -p "$(dirname "${platform_file}")" "$(dirname "${service_file}")"
+cat > "${platform_file}" <<'EOF'
+release: example-platform
+namespace: example-platform
+targetVersion: 0.1.4
+source:
+  kind: acr
+values:
+  container:
+    image:
+      $input: acrLoginServer
+      transform: repository
+      argument: ipaffs/example-service:previous
+  telemetry:
+    enabled: true
+EOF
+cat > "${service_file}" <<'EOF'
+# AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY.
+# Source of truth is in the microservice repository.
+runtime: node
+container:
+  image: ipaffs/example-service:previous
+EOF
+
+update_platform() {
+  SERVICE_NAME=example-service \
+    SERVICE_RUNTIME=node \
+    BUILD_NUMBER=new-build \
+    MANIFEST_ROOT="${manifest_root}" \
+    SERVICE_ROOT="${service_root}" \
+    MANIFEST_PLATFORM_RELEASE="${1}" \
+    SKIP_CONTAINER_IMAGE_UPDATE="${2}" \
+    bash "${script_path}" >/dev/null
+}
+
+cp -R "${manifest_root}" "${case_root}/manifest-before"
+update_platform example-platform true
+check "a skipped platform build succeeds" "0" "$?"
+check "a skipped platform build leaves the manifest untouched" \
+  "true" "$(diff -r "${case_root}/manifest-before" "${manifest_root}" >/dev/null && printf true || printf false)"
+
+update_platform missing-release false 2>/dev/null
+check "an unknown platform release is rejected" "1" "$?"
+check "rejection leaves the manifest untouched" \
+  "true" "$(diff -r "${case_root}/manifest-before" "${manifest_root}" >/dev/null && printf true || printf false)"
+
+yq -i '.values.container.image.argument = "ipaffs/different-service:previous"' "${platform_file}"
+cp "${platform_file}" "${case_root}/different-image.yaml"
+update_platform example-platform false 2>/dev/null
+check "a platform release using another service image is rejected" "1" "$?"
+check "rejection preserves the other image and the legacy entry" "true" \
+  "$(cmp -s "${case_root}/different-image.yaml" "${platform_file}" && test -f "${service_file}" && printf true || printf false)"
+cp "${case_root}/manifest-before/platform/example-platform/base.yaml" "${platform_file}"
+
+mv "${manifest_root}/services" "${case_root}/linked-services"
+ln -s "${case_root}/linked-services" "${manifest_root}/services"
+update_platform example-platform false 2>/dev/null
+check "a symlinked legacy service path is rejected" "1" "$?"
+check "rejection does not delete the linked legacy entry or update the platform" "true" \
+  "$(test -f "${case_root}/linked-services/example-service/base.yaml" &&
+    cmp -s "${case_root}/manifest-before/platform/example-platform/base.yaml" "${platform_file}" &&
+    printf true || printf false)"
+rm -- "${manifest_root}/services"
+mv "${case_root}/linked-services" "${manifest_root}/services"
+
+update_platform example-platform false
+check "a successful platform build publishes the image" "0" "$?"
+sed 's/ipaffs\/example-service:previous/ipaffs\/example-service:new-build/' \
+  "${case_root}/manifest-before/platform/example-platform/base.yaml" > "${case_root}/expected.yaml"
+check "only the existing image value changes" \
+  "true" "$(cmp -s "${case_root}/expected.yaml" "${platform_file}" && printf true || printf false)"
+check "the legacy generated entry is removed" \
+  "false" "$(test -e "${service_file}" && printf true || printf false)"
+check "the build creates no application environment values" \
+  "false" "$(test -d "${manifest_root}/environments" && printf true || printf false)"
+
+update_platform example-platform false
+check "a retry after removing the legacy entry succeeds" "0" "$?"
+check "retrying the same image keeps the platform values unchanged" \
+  "true" "$(cmp -s "${case_root}/expected.yaml" "${platform_file}" && printf true || printf false)"
+
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} test(s) failed"
   exit 1

@@ -10,6 +10,9 @@ parameters:
     type: string
   - name: manifestTrunkBranch
     type: string
+  - name: manifestPlatformRelease
+    type: string
+    default: ''
 
 jobs:
   - deployment: UpdateManifest
@@ -84,6 +87,7 @@ jobs:
                 SERVICE_NAME: "${{ parameters.serviceName }}"
                 SERVICE_RUNTIME: "${{ parameters.serviceRuntime }}"
                 BUILD_NUMBER: $(Build.BuildNumber)
+                MANIFEST_PLATFORM_RELEASE: "${{ parameters.manifestPlatformRelease }}"
                 ACR_LOGIN_SERVER: $(acrLoginServer)
                 SKIP_CONTAINER_IMAGE_UPDATE: $(skipContainerBuild)
                 MANIFEST_ROOT: "$(Pipeline.Workspace)/s/ipaffs-manifest"
@@ -101,6 +105,7 @@ jobs:
                 MANIFEST_ROOT: "$(Pipeline.Workspace)/s/ipaffs-manifest"
                 SERVICE_NAME: "${{ parameters.serviceName }}"
                 BUILD_NUMBER: $(Build.BuildNumber)
+                MANIFEST_PLATFORM_RELEASE: "${{ parameters.manifestPlatformRelease }}"
                 MANIFEST_BRANCH: "$(targetManifestBranch)"
                 SOURCE_REPOSITORY_ROOT: "$(Pipeline.Workspace)/s/self"
                 SOURCE_REPOSITORY_URI: "$(Build.Repository.Uri)"
@@ -114,13 +119,24 @@ jobs:
                   git config user.name "IPAFFS CI Bot"
                   git config user.email "ipaffs-ci-bot@defra.gov.uk"
 
-                  git add -- "services/${SERVICE_NAME}/base.yaml"
-                  for environment in dev tst pre prd ftr; do
-                    values_file="environments/${environment}/${SERVICE_NAME}.yaml"
-                    if [[ -f "${values_file}" ]] || git ls-files --error-unmatch -- "${values_file}" >/dev/null 2>&1; then
-                      git add -- "${values_file}"
+                  service_base="services/${SERVICE_NAME}/base.yaml"
+                  if [[ -n "${MANIFEST_PLATFORM_RELEASE:-}" ]]; then
+                    platform_base="platform/${MANIFEST_PLATFORM_RELEASE}/base.yaml"
+                    if ! git diff --quiet -- "${platform_base}"; then
+                      git add -- "${platform_base}"
                     fi
-                  done
+                    if [[ ! -e "${service_base}" ]] && git ls-files --error-unmatch -- "${service_base}" >/dev/null 2>&1; then
+                      git add -- "${service_base}"
+                    fi
+                  else
+                    git add -- "${service_base}"
+                    for environment in dev tst pre prd ftr; do
+                      values_file="environments/${environment}/${SERVICE_NAME}.yaml"
+                      if [[ -f "${values_file}" ]] || git ls-files --error-unmatch -- "${values_file}" >/dev/null 2>&1; then
+                        git add -- "${values_file}"
+                      fi
+                    done
+                  fi
 
                   if git diff --cached --quiet; then
                     echo "No manifest changes for ${SERVICE_NAME}"
