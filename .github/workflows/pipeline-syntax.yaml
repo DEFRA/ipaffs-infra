@@ -134,6 +134,10 @@ jobs:
         shell: bash
         run: bash scripts/pipeline/delete-unused-redis.test.sh
 
+      - name: Test Countries identity deletion hook
+        shell: bash
+        run: bash scripts/pipeline/delete-countries-identities.test.sh
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
