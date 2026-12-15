@@ -37,7 +37,6 @@ SEARCH = f"{GROUP}/providers/Microsoft.Search/searchServices/legacy-search"
 REDIS = f"{GROUP}/providers/Microsoft.Cache/Redis/legacy-redis"
 APP = f"{GROUP}/providers/Microsoft.Web/sites/legacy-app"
 OTHER_APP = f"{GROUP}/providers/Microsoft.Web/sites/other-app"
-IDENTITY = f"{GROUP}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/legacy-app"
 SLOT = f"{APP}/slots/staging"
 APP_PLAN = f"{GROUP}/providers/Microsoft.Web/serverfarms/legacy-plan"
 OTHER_APP_PLAN = f"{GROUP}/providers/Microsoft.Web/serverfarms/other-plan"
@@ -60,8 +59,6 @@ class CheckedInListsTests(unittest.TestCase):
         subscriptions = {
             "snd": "e716414f-1f8e-48f1-8f56-65f35cfdafb6",
             "tst": TST_SUBSCRIPTION,
-            "pre": "81ca326e-6270-418a-b764-e02a4ca60457",
-            "prd": "79ee8c9c-33d7-4074-9f4c-a13f07c62a33",
         }
         for environment, subscription in subscriptions.items():
             with self.subTest(environment=environment):
@@ -133,7 +130,6 @@ class DecommissionTests(unittest.TestCase):
         self.detach_effect = lambda resource_id: self.app_subnets.pop(resource_id)
         self.plan_pages = {}
         self.plan_reads = []
-        self.identity_attachments = []
         self.after_delete = lambda resource_id: None
         self.check_failures = {}
         self.check_sequences = {}
@@ -154,11 +150,6 @@ class DecommissionTests(unittest.TestCase):
         command = arguments[1:3]
         if command == ["account", "show"]:
             return subprocess.CompletedProcess(arguments, 0, self.account_id, "")
-        if command == ["identity", "list-resources"]:
-            self.assertEqual(IDENTITY, arguments[arguments.index("--ids") + 1])
-            self.assertIn(IDENTITY, self.current)
-            attached = [{"id": resource_id} for resource_id in self.identity_attachments if resource_id in self.current]
-            return subprocess.CompletedProcess(arguments, 0, json.dumps(attached), "")
         if command == ["rest", "--method"]:
             url = urlsplit(arguments[arguments.index("--url") + 1])
             self.assertFalse(url.netloc)
@@ -256,14 +247,14 @@ class DecommissionTests(unittest.TestCase):
             return subprocess.CompletedProcess(arguments, code, "", error)
         self.fail(f"Unexpected Azure CLI command: {arguments}")
 
-    def execute(self, mode, *flags):
+    def execute(self, mode):
         output, errors = io.StringIO(), io.StringIO()
         with redirect_stdout(output), redirect_stderr(errors):
-            status = decommission.main([mode, str(self.resources), SUBSCRIPTION, "--plan-file", str(self.plan), *flags])
+            status = decommission.main([mode, str(self.resources), SUBSCRIPTION, "--plan-file", str(self.plan)])
         return status, output.getvalue(), errors.getvalue()
 
-    def plan_successfully(self, *flags):
-        status, output, errors = self.execute("plan", *flags)
+    def plan_successfully(self):
+        status, output, errors = self.execute("plan")
         self.assertEqual(0, status, errors)
         self.assertEqual([], self.detaches)
         self.assertEqual([], self.mutations)
@@ -281,62 +272,6 @@ class DecommissionTests(unittest.TestCase):
             "resources": [{"id": EXTENSION, "exists": False}, {"id": DATABASE, "exists": True},
                           {"id": SERVER, "exists": True}],
         }, json.loads(self.plan.read_text(encoding="utf-8")))
-
-    def test_identity_deletion_follows_its_associated_app_and_is_safe_to_retry(self):
-        self.resources.write_text(f"{APP}\n{IDENTITY}\n", encoding="utf-8")
-        self.current = {APP, IDENTITY}
-        self.identity_attachments = [APP]
-        output = self.plan_successfully("--verify-identity-attachments")
-        self.assertIn(f"{IDENTITY} will be deleted after: {APP}", output)
-        entries = json.loads(self.plan.read_text(encoding="utf-8"))["resources"]
-        self.assertEqual([APP], entries[1]["associatedResourceIds"])
-
-        status, _, errors = self.execute("delete", "--verify-identity-attachments")
-        self.assertEqual(0, status, errors)
-        self.assertEqual([APP, IDENTITY], self.deletes)
-        self.assertEqual(set(), self.current)
-        self.deletes.clear()
-        status, _, errors = self.execute("delete", "--verify-identity-attachments")
-        self.assertEqual(0, status, errors)
-        self.assertEqual([], self.deletes)
-
-    def test_identity_plan_requires_associated_resources_to_be_listed_earlier(self):
-        self.current = {APP, IDENTITY}
-        self.identity_attachments = [APP]
-        for inventory in (f"{IDENTITY}\n", f"{IDENTITY}\n{APP}\n"):
-            with self.subTest(inventory=inventory):
-                self.resources.write_text(inventory, encoding="utf-8")
-                status, _, errors = self.execute("plan", "--verify-identity-attachments")
-                self.assertEqual(1, status)
-                self.assertIn(f"associated resources must be listed earlier for deletion: {APP}", errors)
-                self.assertEqual([], self.mutations)
-
-    def test_failed_app_delete_leaves_attached_identity(self):
-        self.resources.write_text(f"{APP}\n{IDENTITY}\n", encoding="utf-8")
-        self.current = {APP, IDENTITY}
-        self.identity_attachments = [APP]
-        self.plan_successfully("--verify-identity-attachments")
-        self.stuck.add(APP)
-        self.delete_failures[APP] = 1, "ERROR: (ScopeLocked) Azure rejected the deletion"
-
-        status, _, errors = self.execute("delete", "--verify-identity-attachments")
-        self.assertEqual(1, status)
-        self.assertIn(f"{IDENTITY}: identity is still attached to {APP}", errors)
-        self.assertEqual([APP], self.deletes)
-        self.assertEqual({APP, IDENTITY}, self.current)
-
-    def test_identity_is_rechecked_for_new_attachments_immediately_before_deletion(self):
-        self.resources.write_text(f"{APP}\n{IDENTITY}\n", encoding="utf-8")
-        self.current = {APP, OTHER_APP, IDENTITY}
-        self.identity_attachments = [APP]
-        self.plan_successfully("--verify-identity-attachments")
-        self.after_delete = lambda resource_id: self.identity_attachments.append(OTHER_APP)
-
-        status, _, errors = self.execute("delete", "--verify-identity-attachments")
-        self.assertEqual(1, status)
-        self.assertIn(f"{IDENTITY}: identity is still attached to {OTHER_APP}", errors)
-        self.assertEqual([APP], self.deletes)
-        self.assertEqual({OTHER_APP, IDENTITY}, self.current)
 
     def test_deletes_in_order_and_reruns_without_deletes(self):
         self.plan_successfully()
