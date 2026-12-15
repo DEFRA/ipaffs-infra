@@ -1,0 +1,3 @@
+# IMTA-21911: Field Config SQL databases
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.Sql/servers/preimpdbssqa001/databases/fieldconfig-microservice-blue
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.Sql/servers/preimpdbssqa001/databases/fieldconfig-microservice-green

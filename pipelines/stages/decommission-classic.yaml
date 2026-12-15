@@ -1,7 +1,7 @@
 parameters:
   - name: environmentName
     type: string
-    values: [SND, TST]
+    values: [SND, TST, PRE, PRD]
 
   - name: subscriptionId
     type: string
@@ -66,6 +66,7 @@ stages:
                   and autoscale changes against the reviewed Classic inventory.
                   For TST, verify the green Search indexers, indexes and data sources
                   and their deletion order before any backing SQL databases.
+                  For PRE and PRD, confirm the plan contains only the retired Field Config SQL databases.
                   Approval allows the listed disconnects, autoscale disables and deletions in
                   ${{ parameters.environmentName }}. Reject to stop the run here.
                 onTimeout: reject
@@ -75,7 +76,10 @@ stages:
           dependsOn: Approve
           timeoutInMinutes: 360
           environment:
-            name: ${{ parameters.environmentName }}-Classic-Decommission
+            ${{ if in(parameters.environmentName, 'PRE', 'PRD') }}:
+              name: ${{ parameters.environmentName }}
+            ${{ else }}:
+              name: ${{ parameters.environmentName }}-Classic-Decommission
           strategy:
             runOnce:
               deploy:

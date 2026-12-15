@@ -1,0 +1,3 @@
+# IMTA-21911: Field Config SQL databases
+/subscriptions/79ee8c9c-33d7-4074-9f4c-a13f07c62a33/resourceGroups/PRDIMPINFRGP001/providers/Microsoft.Sql/servers/prdimpdbssqa001/databases/fieldconfig-microservice-blue
+/subscriptions/79ee8c9c-33d7-4074-9f4c-a13f07c62a33/resourceGroups/PRDIMPINFRGP001/providers/Microsoft.Sql/servers/prdimpdbssqa001/databases/fieldconfig-microservice-green
