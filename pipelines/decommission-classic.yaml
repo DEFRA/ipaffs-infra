@@ -8,6 +8,15 @@ pool:
   name: DEFRA-COMMON-ubuntu2204-SSV5
 
 parameters:
+  - name: target
+    displayName: Classic environments
+    type: string
+    default: SND and TST
+    values:
+      - SND and TST
+      - PRE
+      - PRD
+
   - name: action
     displayName: Action
     type: string
@@ -23,17 +32,34 @@ stages:
         - ServiceGroup-decommission-classic
         - Action-${{ parameters.action }}
 
-  - template: stages/decommission-classic.yaml
-    parameters:
-      environmentName: SND
-      subscriptionId: e716414f-1f8e-48f1-8f56-65f35cfdafb6 # AZR-SND
-      action: ${{ parameters.action }}
-      dependsOn: TagBuild
+  - ${{ if eq(parameters.target, 'SND and TST') }}:
+    - template: stages/decommission-classic.yaml
+      parameters:
+        environmentName: SND
+        subscriptionId: e716414f-1f8e-48f1-8f56-65f35cfdafb6 # AZR-SND
+        action: ${{ parameters.action }}
+        dependsOn: TagBuild
 
-  - template: stages/decommission-classic.yaml
-    parameters:
-      environmentName: TST
-      subscriptionId: 00f1225e-37c2-4c7b-bc71-634164b667c6 # AZR-TST
-      action: ${{ parameters.action }}
-      dependsOn: TagBuild
-      deleteDependsOn: DeleteSND
+    - template: stages/decommission-classic.yaml
+      parameters:
+        environmentName: TST
+        subscriptionId: 00f1225e-37c2-4c7b-bc71-634164b667c6 # AZR-TST
+        action: ${{ parameters.action }}
+        dependsOn: TagBuild
+        deleteDependsOn: DeleteSND
+
+  - ${{ if eq(parameters.target, 'PRE') }}:
+    - template: stages/decommission-classic.yaml
+      parameters:
+        environmentName: PRE
+        subscriptionId: 81ca326e-6270-418a-b764-e02a4ca60457 # AZR-PRE
+        action: ${{ parameters.action }}
+        dependsOn: TagBuild
+
+  - ${{ if eq(parameters.target, 'PRD') }}:
+    - template: stages/decommission-classic.yaml
+      parameters:
+        environmentName: PRD
+        subscriptionId: 79ee8c9c-33d7-4074-9f4c-a13f07c62a33 # AZR-PRD
+        action: ${{ parameters.action }}
+        dependsOn: TagBuild

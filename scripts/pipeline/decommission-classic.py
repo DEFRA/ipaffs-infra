@@ -42,6 +42,7 @@ THROTTLED = re.compile(r"Too Many Requests|\"Code\":\s*\"429\"|\(429\)")
 APP_SITE = "microsoft.web/sites"
 APP_SLOT = "microsoft.web/sites/slots"
 APP_PLAN = "microsoft.web/serverfarms"
+USER_ASSIGNED_IDENTITY = "microsoft.managedidentity/userassignedidentities"
 SERVICE_BUS_NAMESPACE = "microsoft.servicebus/namespaces"
 SQL_DATABASE = "microsoft.sql/servers/databases"
 SEARCH_INDEXER = "microsoft.search/searchservices/indexers"
@@ -288,6 +289,25 @@ def resource_exists(resource_id, subscription):
     return read_resource(resource_id, subscription) is not None
 
 
+def valid_resource_ids(resources):
+    return isinstance(resources, list) and all(
+        isinstance(resource, str) and RESOURCE_ID.fullmatch(resource) for resource in resources)
+
+
+def identity_attachments(resource_id, subscription):
+    operation = f"List associated resources for {resource_id}"
+    resources = read_azure_json(run_az([
+        "identity", "list-resources", "--ids", resource_id, "--subscription", subscription,
+        "--output", "json", "--only-show-errors",
+    ], operation), operation)
+    if not isinstance(resources, list):
+        raise DecommissionError(f"{operation}: Azure CLI did not return a resource list")
+    attached = [resource.get("id") if isinstance(resource, dict) else None for resource in resources]
+    if not valid_resource_ids(attached):
+        raise DecommissionError(f"{operation}: Azure CLI did not return valid resource IDs")
+    return attached
+
+
 def is_scoped_id(resource_id, subscription, kind, segments):
     match = RESOURCE_ID.fullmatch(resource_id) if isinstance(resource_id, str) else None
     return (match and match["subscription"].lower() == subscription
@@ -483,7 +503,7 @@ def prepare_autoscale_delete(resource_id, target, disable_after_plan, subscripti
     return True
 
 
-def resource_states(resources, subscription, plan, sign_in, skipped, search):
+def resource_states(resources, subscription, plan, sign_in, skipped, search, verify_identity_attachments):
     states = []
     earlier_present = set()
     earlier_plans = set()
@@ -535,6 +555,16 @@ def resource_states(resources, subscription, plan, sign_in, skipped, search):
                     entry.update(targetPlanId=target, disableAfterPlan=disable_after_plan)
             else:
                 exists = resource_exists(resource_id, subscription)
+                if exists and kind_key == USER_ASSIGNED_IDENTITY and verify_identity_attachments:
+                    attached = identity_attachments(resource_id, subscription)
+                    unlisted = [target for target in attached if target.lower() not in earlier_present]
+                    if unlisted:
+                        raise DecommissionError(
+                            f"{resource_id}: associated resources must be listed earlier for deletion: "
+                            + ", ".join(unlisted))
+                    entry["associatedResourceIds"] = attached
+                    if plan and attached:
+                        print(f"{resource_id} will be deleted after: {', '.join(attached)}", flush=True)
             if kind_key == APP_PLAN:
                 if exists:
                     verify_plan_members(resource_id, subscription, earlier_present)
@@ -559,7 +589,7 @@ def resource_states(resources, subscription, plan, sign_in, skipped, search):
     return states
 
 
-def read_plan(path, resources, subscription):
+def read_plan(path, resources, subscription, verify_identity_attachments):
     try:
         plan = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
@@ -585,6 +615,9 @@ def read_plan(path, resources, subscription):
             if ("subnetId" not in entry or (subnet_id is not None and
                     (not entry["exists"] or not is_scoped_id(subnet_id, subscription, SUBNET_TYPE, 11)))):
                 raise DecommissionError(f"Plan lacks a valid subnet decision for {resource_id}")
+        if kind == USER_ASSIGNED_IDENTITY and entry["exists"] and verify_identity_attachments:
+            if not valid_resource_ids(entry.get("associatedResourceIds")):
+                raise DecommissionError(f"Plan lacks valid identity associations for {resource_id}")
         if kind == AUTOSCALE_SETTING and entry["exists"] and (
                 not is_scoped_id(entry.get("targetPlanId"), subscription, APP_PLAN, 9)
                 or type(entry.get("disableAfterPlan")) is not bool):
@@ -651,6 +684,10 @@ def delete_resource(entry, subscription, skipped_descendants):
     print(f"Deleting {resource_id}", flush=True)
     for attempt in range(1, THROTTLE_ATTEMPTS + 1):
         verify_skipped_descendants(resource_id, skipped_descendants, subscription)
+        if "associatedResourceIds" in entry:
+            attached = identity_attachments(resource_id, subscription)
+            if attached:
+                raise DecommissionError(f"{resource_id}: identity is still attached to {', '.join(attached)}")
         # Azure CLI waits for the operation by default. Verbose output preserves
         # the provider's error when the CLI wraps a rejected delete.
         result = run_az([
@@ -713,7 +750,8 @@ def run(args):
     is_plan = args.mode == "plan"
     approved = {}
     if not is_plan:
-        approved = {entry["id"]: entry for entry in read_plan(args.plan_file, resources, subscription)}
+        plan = read_plan(args.plan_file, resources, subscription, args.verify_identity_attachments)
+        approved = {entry["id"]: entry for entry in plan}
     skipped = {
         resource_id.lower(): resource_id for resource_id, entry in approved.items()
         if not entry["exists"] and not is_search_object(resource_id)
@@ -728,7 +766,8 @@ def run(args):
     if not is_plan:
         print(f"Rechecking {len(resources) - len(skipped)} listed resources. "
               f"Skipping {len(skipped)} ARM resources absent in the approved plan.", flush=True)
-    states = resource_states(resources, subscription, is_plan, sign_in, skipped, search)
+    states = resource_states(
+        resources, subscription, is_plan, sign_in, skipped, search, args.verify_identity_attachments)
     present_search = {state["id"] for state in states if state["exists"] and is_search_object(state["id"])}
     if not is_plan:
         for state in states:
@@ -750,6 +789,10 @@ def run(args):
         resource_id = current["id"]
         planned = approved[resource_id]
         verify_approved_subnet(resource_id, current.get("subnetId"), planned.get("subnetId"))
+        if "associatedResourceIds" in current:
+            planned_associations = {target.lower() for target in planned["associatedResourceIds"]}
+            if any(target.lower() not in planned_associations for target in current["associatedResourceIds"]):
+                raise DecommissionError(f"Identity associations changed after the plan: {resource_id}. Run a new plan.")
         if "targetPlanId" in current and (
                 current["targetPlanId"].lower() != planned["targetPlanId"].lower()
                 or current["disableAfterPlan"] != planned["disableAfterPlan"]):
@@ -796,6 +839,8 @@ def main(argv=None):
     parser.add_argument("list_path", type=Path)
     parser.add_argument("subscription", help="Expected Azure subscription GUID")
     parser.add_argument("--plan-file", type=Path, help="Plan JSON output or approved input")
+    parser.add_argument("--verify-identity-attachments", action="store_true",
+                        help="Require associated resources to be retired before deleting managed identities")
     args = parser.parse_args(argv)
     if args.mode == "delete" and not args.plan_file:
         parser.error("delete requires --plan-file")
