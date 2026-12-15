@@ -4,3 +4,10 @@
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/fieldconfig-microservice-green-pre
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-fieldconfig-microservice
 /subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-fieldconfig-sql
+
+# IMTA-21856: Inventory for future PRE Classic Countries decommissioning.
+# Delete the stopped apps before their identities. PRE Training uses separate resources.
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/countries-microservice-blue-pre
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP003/providers/Microsoft.Web/sites/countries-microservice-green-pre
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-countries-microservice
+/subscriptions/81ca326e-6270-418a-b764-e02a4ca60457/resourceGroups/PREIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pre-imp-countries-sql
