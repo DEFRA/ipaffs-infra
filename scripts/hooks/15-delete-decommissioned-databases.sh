@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# IMTA-21911: Retire Field Config SQL databases on modern and Classic servers.
+# Retire the allowlisted Field Config and Countries SQL databases.
 set -euo pipefail
 
 fail() {
@@ -31,14 +31,8 @@ add_database_targets() {
     modern:pre) allowed_subscription='3978eb4f-add1-415d-839b-db398e65a7d9' ;;
     modern:prd) allowed_subscription='5f38dc6f-69b9-4d1b-9000-7e0b8277e515' ;;
     classic:tst) allowed_subscription='00f1225e-37c2-4c7b-bc71-634164b667c6' ;;
-    classic:pre)
-      allowed_subscription='81ca326e-6270-418a-b764-e02a4ca60457'
-      database_names+=(fieldconfig-microservice-green)
-      ;;
-    classic:prd)
-      allowed_subscription='79ee8c9c-33d7-4074-9f4c-a13f07c62a33'
-      database_names+=(fieldconfig-microservice-green)
-      ;;
+    classic:pre) allowed_subscription='81ca326e-6270-418a-b764-e02a4ca60457' ;;
+    classic:prd) allowed_subscription='79ee8c9c-33d7-4074-9f4c-a13f07c62a33' ;;
     *) fail "Unsupported SQL scope '${scope}' for ENVIRONMENT '${ENVIRONMENT:-}'" ;;
   esac
 
@@ -47,6 +41,14 @@ add_database_targets() {
   if [[ "${scope}" == "classic" ]]; then
     allowed_group="${environment_prefix}IMPINFRGP001"
     allowed_server="${environment_prefix}IMPDBSSQA001"
+    if [[ "${ENVIRONMENT}" != "tst" ]]; then
+      # The TST Countries pair is already tracked by the Classic decommission pipeline.
+      database_names+=(
+        fieldconfig-microservice-green
+        countries-microservice-blue
+        countries-microservice-green
+      )
+    fi
   else
     allowed_group="${environment_prefix}IMPINFRG1401"
     allowed_server="${environment_prefix}IMPDBSSQ1401"

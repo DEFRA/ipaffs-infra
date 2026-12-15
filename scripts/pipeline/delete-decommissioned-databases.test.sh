@@ -2,7 +2,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-hook="${script_dir}/../hooks/15-delete-fieldconfig-databases.sh"
+hook="${script_dir}/../hooks/15-delete-decommissioned-databases.sh"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "${test_dir}"' EXIT
 export PATH="${test_dir}:${PATH}"
@@ -11,6 +11,8 @@ export DATABASE_PRESENT="${test_dir}/database-present"
 export FEATURE_DATABASE_PRESENT="${test_dir}/feature-database-present"
 export CLASSIC_BLUE_DATABASE_PRESENT="${test_dir}/classic-blue-database-present"
 export GREEN_DATABASE_PRESENT="${test_dir}/green-database-present"
+export COUNTRIES_BLUE_DATABASE_PRESENT="${test_dir}/countries-blue-database-present"
+export COUNTRIES_GREEN_DATABASE_PRESENT="${test_dir}/countries-green-database-present"
 
 cat > "${test_dir}/az" <<'AZ'
 #!/usr/bin/env bash
@@ -21,6 +23,8 @@ case "$5" in
   */fieldconfig-microservice-blue-imta-21884) database_present="${FEATURE_DATABASE_PRESENT}" ;;
   */servers/*IMPDBSSQA001/databases/fieldconfig-microservice-blue) database_present="${CLASSIC_BLUE_DATABASE_PRESENT}" ;;
   */fieldconfig-microservice-green) database_present="${GREEN_DATABASE_PRESENT}" ;;
+  */countries-microservice-blue) database_present="${COUNTRIES_BLUE_DATABASE_PRESENT}" ;;
+  */countries-microservice-green) database_present="${COUNTRIES_GREEN_DATABASE_PRESENT}" ;;
 esac
 case "$1 $2 $3" in
   "sql db show")
@@ -82,7 +86,11 @@ check_scope() {
     local classic_server_id="/subscriptions/${classic_subscription}/resourceGroups/${classic_group}/providers/Microsoft.Sql/servers/${classic_server}"
     expected+=("${classic_server_id}/databases/fieldconfig-microservice-blue")
     if [[ "${environment}" != "tst" ]]; then
-      expected+=("${classic_server_id}/databases/fieldconfig-microservice-green")
+      expected+=(
+        "${classic_server_id}/databases/fieldconfig-microservice-green"
+        "${classic_server_id}/databases/countries-microservice-blue"
+        "${classic_server_id}/databases/countries-microservice-green"
+      )
     fi
   fi
 
@@ -94,7 +102,8 @@ check_scope() {
     grep -qxF "sql db show --ids ${database_id} --subscription ${subscription_path%%/*} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
   done
   [[ "$(wc -l < "${AZ_CALLS}")" -eq "${#expected[@]}" && -f "${DATABASE_PRESENT}" &&
-     -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && -f "${GREEN_DATABASE_PRESENT}" ]]
+     -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && -f "${GREEN_DATABASE_PRESENT}" &&
+     -f "${COUNTRIES_BLUE_DATABASE_PRESENT}" && -f "${COUNTRIES_GREEN_DATABASE_PRESENT}" ]]
 }
 
 dev_subscription='f27f4f47-2766-40c8-8450-f585675f76a2'
@@ -110,7 +119,8 @@ feature_database="${dev_database}-imta-21884"
 prd_target=(prd "${prd_subscription}" prdimpinfrg1401 false)
 prd_database="/subscriptions/${prd_subscription}/resourceGroups/PRDIMPINFRG1401/providers/Microsoft.Sql/servers/PRDIMPDBSSQ1401/databases/fieldconfig-microservice-blue"
 
-touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}" "${CLASSIC_BLUE_DATABASE_PRESENT}" "${GREEN_DATABASE_PRESENT}"
+touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}" "${CLASSIC_BLUE_DATABASE_PRESENT}" "${GREEN_DATABASE_PRESENT}" \
+  "${COUNTRIES_BLUE_DATABASE_PRESENT}" "${COUNTRIES_GREEN_DATABASE_PRESENT}"
 [[ "$(run_hook dev "${dev_subscription}" DEVIMPINFRG1401 true)" == "Would delete ${dev_database}"$'\n'"Would delete ${feature_database}" ]]
 grep -qxF "sql db show --ids ${dev_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
 grep -qxF "sql db show --ids ${feature_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
@@ -165,15 +175,19 @@ touch "${DATABASE_PRESENT}"
 classic_prd_target=("${prd_target[@]}" "" "${classic_prd_subscription}" PRDIMPINFRGP001)
 classic_prd_blue="/subscriptions/${classic_prd_subscription}/resourceGroups/PRDIMPINFRGP001/providers/Microsoft.Sql/servers/PRDIMPDBSSQA001/databases/fieldconfig-microservice-blue"
 classic_prd_green="${classic_prd_blue%-blue}-green"
+classic_prd_countries_blue="${classic_prd_blue%/*}/countries-microservice-blue"
+classic_prd_countries_green="${classic_prd_countries_blue%-blue}-green"
 output="$(run_hook "${classic_prd_target[@]}")"
-for database_id in "${prd_database}" "${classic_prd_blue}" "${classic_prd_green}"; do
+for database_id in "${prd_database}" "${classic_prd_blue}" "${classic_prd_green}" \
+    "${classic_prd_countries_blue}" "${classic_prd_countries_green}"; do
   subscription_path="${database_id#/subscriptions/}"
   grep -qxF "Deleted ${database_id}" <<<"${output}"
   grep -qxF "sql db delete --ids ${database_id} --subscription ${subscription_path%%/*} --only-show-errors --yes -o none" "${AZ_CALLS}"
 done
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 6 && ! -f "${DATABASE_PRESENT}" &&
-   ! -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && ! -f "${GREEN_DATABASE_PRESENT}" ]]
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 10 && ! -f "${DATABASE_PRESENT}" &&
+   ! -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && ! -f "${GREEN_DATABASE_PRESENT}" &&
+   ! -f "${COUNTRIES_BLUE_DATABASE_PRESENT}" && ! -f "${COUNTRIES_GREEN_DATABASE_PRESENT}" ]]
 run_hook "${classic_prd_target[@]}" > /dev/null
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 3 ]]
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 5 ]]
 
-echo "All Field Config database hook checks passed"
+echo "All decommissioned database hook checks passed"
