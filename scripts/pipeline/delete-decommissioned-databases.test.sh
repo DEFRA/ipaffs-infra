@@ -9,6 +9,7 @@ export PATH="${test_dir}:${PATH}"
 export AZ_CALLS="${test_dir}/az-calls"
 export DATABASE_PRESENT="${test_dir}/database-present"
 export FEATURE_DATABASE_PRESENT="${test_dir}/feature-database-present"
+export DEV_PERMISSIONS_DATABASE_PRESENT="${test_dir}/permissions-database-present"
 export CLASSIC_BLUE_DATABASE_PRESENT="${test_dir}/classic-blue-database-present"
 export GREEN_DATABASE_PRESENT="${test_dir}/green-database-present"
 export COUNTRIES_BLUE_DATABASE_PRESENT="${test_dir}/countries-blue-database-present"
@@ -21,6 +22,7 @@ echo "$*" >> "${AZ_CALLS}"
 database_present="${DATABASE_PRESENT}"
 case "$5" in
   */fieldconfig-microservice-blue-imta-21884) database_present="${FEATURE_DATABASE_PRESENT}" ;;
+  */permissions-blue-imta-21884) database_present="${DEV_PERMISSIONS_DATABASE_PRESENT}" ;;
   */servers/*IMPDBSSQA001/databases/fieldconfig-microservice-blue) database_present="${CLASSIC_BLUE_DATABASE_PRESENT}" ;;
   */fieldconfig-microservice-green) database_present="${GREEN_DATABASE_PRESENT}" ;;
   */countries-microservice-blue) database_present="${COUNTRIES_BLUE_DATABASE_PRESENT}" ;;
@@ -116,15 +118,20 @@ classic_prd_subscription='79ee8c9c-33d7-4074-9f4c-a13f07c62a33'
 dev_target=(dev "${dev_subscription}" devimpinfrg1401 false)
 dev_database="/subscriptions/${dev_subscription}/resourceGroups/DEVIMPINFRG1401/providers/Microsoft.Sql/servers/DEVIMPDBSSQ1401/databases/fieldconfig-microservice-blue"
 feature_database="${dev_database}-imta-21884"
+dev_permissions_database="${dev_database%/*}/permissions-blue-imta-21884"
 prd_target=(prd "${prd_subscription}" prdimpinfrg1401 false)
 prd_database="/subscriptions/${prd_subscription}/resourceGroups/PRDIMPINFRG1401/providers/Microsoft.Sql/servers/PRDIMPDBSSQ1401/databases/fieldconfig-microservice-blue"
 
 touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}" "${CLASSIC_BLUE_DATABASE_PRESENT}" "${GREEN_DATABASE_PRESENT}" \
   "${COUNTRIES_BLUE_DATABASE_PRESENT}" "${COUNTRIES_GREEN_DATABASE_PRESENT}"
-[[ "$(run_hook dev "${dev_subscription}" DEVIMPINFRG1401 true)" == "Would delete ${dev_database}"$'\n'"Would delete ${feature_database}" ]]
-grep -qxF "sql db show --ids ${dev_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
-grep -qxF "sql db show --ids ${feature_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 2 && -f "${DATABASE_PRESENT}" && -f "${FEATURE_DATABASE_PRESENT}" ]]
+touch "${DEV_PERMISSIONS_DATABASE_PRESENT}"
+output="$(run_hook dev "${dev_subscription}" DEVIMPINFRG1401 true)"
+for database_id in "${dev_database}" "${feature_database}" "${dev_permissions_database}"; do
+  grep -qxF "Would delete ${database_id}" <<<"${output}"
+  grep -qxF "sql db show --ids ${database_id} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
+done
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 3 && -f "${DATABASE_PRESENT}" && -f "${FEATURE_DATABASE_PRESENT}" &&
+   -f "${DEV_PERMISSIONS_DATABASE_PRESENT}" ]]
 check_scope tst "${tst_subscription}" TSTIMPINFRG1401 TSTIMPDBSSQ1401 "${classic_tst_subscription}" TSTIMPINFRGP001 TSTIMPDBSSQA001
 check_scope pre "${pre_subscription}" PREIMPINFRG1401 PREIMPDBSSQ1401 "${classic_pre_subscription}" PREIMPINFRGP001 PREIMPDBSSQA001
 check_scope prd "${prd_subscription}" PRDIMPINFRG1401 PRDIMPDBSSQ1401 "${classic_prd_subscription}" PRDIMPINFRGP001 PRDIMPDBSSQA001
@@ -166,10 +173,18 @@ touch "${DATABASE_PRESENT}"
 
 touch "${DATABASE_PRESENT}"
 expect_failure "Could not delete ${feature_database}" "${dev_target[@]}" feature-locked
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 4 && ! -f "${DATABASE_PRESENT}" && -f "${FEATURE_DATABASE_PRESENT}" ]]
-[[ "$(run_hook "${dev_target[@]}")" == "Already absent: ${dev_database}"$'\n'"Deleted ${feature_database}" ]]
-grep -qxF "sql db delete --ids ${feature_database} --subscription ${dev_subscription} --only-show-errors --yes -o none" "${AZ_CALLS}"
-[[ "$(wc -l < "${AZ_CALLS}")" -eq 3 && ! -f "${FEATURE_DATABASE_PRESENT}" ]]
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 4 && ! -f "${DATABASE_PRESENT}" && -f "${FEATURE_DATABASE_PRESENT}" &&
+   -f "${DEV_PERMISSIONS_DATABASE_PRESENT}" ]]
+output="$(run_hook "${dev_target[@]}")"
+grep -qxF "Already absent: ${dev_database}" <<<"${output}"
+for database_id in "${feature_database}" "${dev_permissions_database}"; do
+  grep -qxF "Deleted ${database_id}" <<<"${output}"
+  grep -qxF "sql db delete --ids ${database_id} --subscription ${dev_subscription} --only-show-errors --yes -o none" "${AZ_CALLS}"
+done
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 5 && ! -f "${FEATURE_DATABASE_PRESENT}" && ! -f "${DEV_PERMISSIONS_DATABASE_PRESENT}" ]]
+output="$(run_hook "${dev_target[@]}")"
+grep -qxF "Already absent: ${dev_permissions_database}" <<<"${output}"
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 3 ]]
 
 touch "${DATABASE_PRESENT}"
 classic_prd_target=("${prd_target[@]}" "" "${classic_prd_subscription}" PRDIMPINFRGP001)

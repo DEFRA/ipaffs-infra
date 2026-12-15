@@ -25,7 +25,7 @@ add_database_targets() {
   case "${scope}:${ENVIRONMENT:-}" in
     modern:dev)
       allowed_subscription='f27f4f47-2766-40c8-8450-f585675f76a2'
-      database_names+=(fieldconfig-microservice-blue-imta-21884)
+      database_names+=(fieldconfig-microservice-blue-imta-21884 permissions-blue-imta-21884)
       ;;
     modern:tst) allowed_subscription='0022ef8e-d44e-49c5-8cfd-5e8e9c6e913e' ;;
     modern:pre) allowed_subscription='3978eb4f-add1-415d-839b-db398e65a7d9' ;;
