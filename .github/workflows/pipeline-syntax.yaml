@@ -122,9 +122,9 @@ jobs:
         shell: bash
         run: bash scripts/pipeline/delete-decommissioned-secrets.test.sh
 
-      - name: Test Field Config database deletion hook
+      - name: Test decommissioned database deletion hook
         shell: bash
-        run: bash scripts/pipeline/delete-fieldconfig-databases.test.sh
+        run: bash scripts/pipeline/delete-decommissioned-databases.test.sh
 
       - name: Test unused SQL elastic pool deletion hook
         shell: bash
