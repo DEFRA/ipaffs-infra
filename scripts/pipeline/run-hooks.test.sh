@@ -111,33 +111,6 @@ exit_code="$(run_hooks "${case_name}" ENVIRONMENT=PRE)"
 check "defaults: exit code" "0" "${exit_code}"
 check "defaults: environment lower-cased, dry run on" "first env=pre dry=true" "$(cat "$(hook_log "${case_name}")")"
 
-# Classic hooks run after modern hooks with their own scope and the same dry-run mode.
-case_name="classic"
-hooks="${work_dir}/${case_name}/hooks"
-mkdir -p "${hooks}/classic"
-cat > "${hooks}/10-scope.sh" <<'HOOK'
-#!/usr/bin/env bash
-echo "${ENVIRONMENT} dry=${DRY_RUN} subscription=${SUBSCRIPTION_ID} group=${RESOURCE_GROUP_NAME}" >> "${HOOK_LOG}"
-HOOK
-cp "${hooks}/10-scope.sh" "${hooks}/classic/10-scope.sh"
-modern_scope=(ENVIRONMENT=PRE SUBSCRIPTION_ID=modern RESOURCE_GROUP_NAME=modern-rg)
-exit_code="$(run_hooks "${case_name}" "${modern_scope[@]}")"
-check "classic: optional when Classic scope is absent" "0" "${exit_code}"
-check "classic: only the modern hook ran" \
-  "pre dry=true subscription=modern group=modern-rg" "$(cat "$(hook_log "${case_name}")")"
-
-exit_code="$(run_hooks "${case_name}" "${modern_scope[@]}" CLASSIC_SUBSCRIPTION_ID=classic CLASSIC_RESOURCE_GROUP_NAME=classic-rg DRY_RUN=false)"
-check "classic: both scopes exit successfully" "0" "${exit_code}"
-check "classic: each directory gets its own subscription and group" \
-  $'pre dry=false subscription=modern group=modern-rg\npre dry=false subscription=classic group=classic-rg' \
-  "$(cat "$(hook_log "${case_name}")")"
-
-for incomplete_scope in CLASSIC_SUBSCRIPTION_ID=classic CLASSIC_RESOURCE_GROUP_NAME=classic-rg; do
-  exit_code="$(run_hooks "${case_name}" "${modern_scope[@]}" "${incomplete_scope}")"
-  check "classic: rejects incomplete scope (${incomplete_scope})" "1" "${exit_code}"
-  check "classic: no hook ran with incomplete scope" "" "$(cat "$(hook_log "${case_name}")")"
-done
-
 # An empty hooks directory is not an error.
 case_name="empty"
 mkdir -p "${work_dir}/${case_name}/hooks"

@@ -3,13 +3,13 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="${script_dir}/../hooks/15-delete-fieldconfig-databases.sh"
-classic_hook="${script_dir}/../hooks/classic/15-delete-fieldconfig-databases.sh"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "${test_dir}"' EXIT
 export PATH="${test_dir}:${PATH}"
 export AZ_CALLS="${test_dir}/az-calls"
 export DATABASE_PRESENT="${test_dir}/database-present"
 export FEATURE_DATABASE_PRESENT="${test_dir}/feature-database-present"
+export CLASSIC_BLUE_DATABASE_PRESENT="${test_dir}/classic-blue-database-present"
 export GREEN_DATABASE_PRESENT="${test_dir}/green-database-present"
 
 cat > "${test_dir}/az" <<'AZ'
@@ -19,6 +19,7 @@ echo "$*" >> "${AZ_CALLS}"
 database_present="${DATABASE_PRESENT}"
 case "$5" in
   */fieldconfig-microservice-blue-imta-21884) database_present="${FEATURE_DATABASE_PRESENT}" ;;
+  */servers/*IMPDBSSQA001/databases/fieldconfig-microservice-blue) database_present="${CLASSIC_BLUE_DATABASE_PRESENT}" ;;
   */fieldconfig-microservice-green) database_present="${GREEN_DATABASE_PRESENT}" ;;
 esac
 case "$1 $2 $3" in
@@ -57,13 +58,10 @@ AZ
 chmod +x "${test_dir}/az"
 
 run_hook() {
-  local entry_point="${hook}"
-  if [[ "${6:-}" == "classic" ]]; then
-    entry_point="${classic_hook}"
-  fi
   : > "${AZ_CALLS}"
   ENVIRONMENT="$1" SUBSCRIPTION_ID="$2" RESOURCE_GROUP_NAME="$3" DRY_RUN="$4" \
-    SCENARIO="${5:-}" bash "${entry_point}"
+    SCENARIO="${5:-}" CLASSIC_SUBSCRIPTION_ID="${6:-}" CLASSIC_RESOURCE_GROUP_NAME="${7:-}" \
+    bash "${hook}"
 }
 
 expect_failure() {
@@ -76,20 +74,27 @@ expect_failure() {
 }
 
 check_scope() {
-  local environment="$1" subscription="$2" group="$3" server="$4" scope="${5:-modern}"
+  local environment="$1" subscription="$2" group="$3" server="$4"
+  local classic_subscription="${5:-}" classic_group="${6:-}" classic_server="${7:-}"
   local server_id="/subscriptions/${subscription}/resourceGroups/${group}/providers/Microsoft.Sql/servers/${server}"
   local expected=("${server_id}/databases/fieldconfig-microservice-blue")
-  if [[ "${scope}" == "classic" && "${environment}" != "tst" ]]; then
-    expected+=("${server_id}/databases/fieldconfig-microservice-green")
+  if [[ -n "${classic_subscription}" ]]; then
+    local classic_server_id="/subscriptions/${classic_subscription}/resourceGroups/${classic_group}/providers/Microsoft.Sql/servers/${classic_server}"
+    expected+=("${classic_server_id}/databases/fieldconfig-microservice-blue")
+    if [[ "${environment}" != "tst" ]]; then
+      expected+=("${classic_server_id}/databases/fieldconfig-microservice-green")
+    fi
   fi
 
-  local output database_id
-  output="$(run_hook "${environment}" "${subscription}" "${group}" "" "" "${scope}")"
+  local output database_id subscription_path
+  output="$(run_hook "${environment}" "${subscription}" "${group}" "" "" "${classic_subscription}" "${classic_group}")"
   for database_id in "${expected[@]}"; do
+    subscription_path="${database_id#/subscriptions/}"
     grep -qxF "Would delete ${database_id}" <<<"${output}"
-    grep -qxF "sql db show --ids ${database_id} --subscription ${subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
+    grep -qxF "sql db show --ids ${database_id} --subscription ${subscription_path%%/*} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
   done
-  [[ "$(wc -l < "${AZ_CALLS}")" -eq "${#expected[@]}" && -f "${DATABASE_PRESENT}" && -f "${GREEN_DATABASE_PRESENT}" ]]
+  [[ "$(wc -l < "${AZ_CALLS}")" -eq "${#expected[@]}" && -f "${DATABASE_PRESENT}" &&
+     -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && -f "${GREEN_DATABASE_PRESENT}" ]]
 }
 
 dev_subscription='f27f4f47-2766-40c8-8450-f585675f76a2'
@@ -105,25 +110,26 @@ feature_database="${dev_database}-imta-21884"
 prd_target=(prd "${prd_subscription}" prdimpinfrg1401 false)
 prd_database="/subscriptions/${prd_subscription}/resourceGroups/PRDIMPINFRG1401/providers/Microsoft.Sql/servers/PRDIMPDBSSQ1401/databases/fieldconfig-microservice-blue"
 
-touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}" "${GREEN_DATABASE_PRESENT}"
+touch "${DATABASE_PRESENT}" "${FEATURE_DATABASE_PRESENT}" "${CLASSIC_BLUE_DATABASE_PRESENT}" "${GREEN_DATABASE_PRESENT}"
 [[ "$(run_hook dev "${dev_subscription}" DEVIMPINFRG1401 true)" == "Would delete ${dev_database}"$'\n'"Would delete ${feature_database}" ]]
 grep -qxF "sql db show --ids ${dev_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
 grep -qxF "sql db show --ids ${feature_database} --subscription ${dev_subscription} --only-show-errors --query id -o tsv" "${AZ_CALLS}"
 [[ "$(wc -l < "${AZ_CALLS}")" -eq 2 && -f "${DATABASE_PRESENT}" && -f "${FEATURE_DATABASE_PRESENT}" ]]
-check_scope tst "${tst_subscription}" TSTIMPINFRG1401 TSTIMPDBSSQ1401
-check_scope pre "${pre_subscription}" PREIMPINFRG1401 PREIMPDBSSQ1401
-check_scope prd "${prd_subscription}" PRDIMPINFRG1401 PRDIMPDBSSQ1401
-check_scope tst "${classic_tst_subscription}" TSTIMPINFRGP001 TSTIMPDBSSQA001 classic
-check_scope pre "${classic_pre_subscription}" PREIMPINFRGP001 PREIMPDBSSQA001 classic
-check_scope prd "${classic_prd_subscription}" PRDIMPINFRGP001 PRDIMPDBSSQA001 classic
+check_scope tst "${tst_subscription}" TSTIMPINFRG1401 TSTIMPDBSSQ1401 "${classic_tst_subscription}" TSTIMPINFRGP001 TSTIMPDBSSQA001
+check_scope pre "${pre_subscription}" PREIMPINFRG1401 PREIMPDBSSQ1401 "${classic_pre_subscription}" PREIMPINFRGP001 PREIMPDBSSQA001
+check_scope prd "${prd_subscription}" PRDIMPINFRG1401 PRDIMPDBSSQ1401 "${classic_prd_subscription}" PRDIMPINFRGP001 PRDIMPDBSSQA001
 
 expect_failure "Unsupported SQL scope" snd "${dev_subscription}" DEVIMPINFRG1401 false
 [[ ! -s "${AZ_CALLS}" ]]
-expect_failure "Unsupported SQL scope" dev "${dev_subscription}" DEVIMPINFRG1401 false "" classic
+expect_failure "Unsupported SQL scope" "${dev_target[@]}" "" "${classic_tst_subscription}" TSTIMPINFRGP001
 [[ ! -s "${AZ_CALLS}" ]]
-expect_failure "does not match" prd "${prd_subscription}" PRDIMPINFRGP001 false "" classic
+expect_failure "Set both CLASSIC_" "${prd_target[@]}" "" "${classic_prd_subscription}"
 [[ ! -s "${AZ_CALLS}" ]]
-expect_failure "does not match" pre "${classic_pre_subscription}" PREIMPINFRGP002 false "" classic
+expect_failure "Set both CLASSIC_" "${prd_target[@]}" "" "" PRDIMPINFRGP001
+[[ ! -s "${AZ_CALLS}" ]]
+expect_failure "does not match the allowlisted classic" "${prd_target[@]}" "" "${prd_subscription}" PRDIMPINFRGP001
+[[ ! -s "${AZ_CALLS}" ]]
+expect_failure "does not match the allowlisted classic" pre "${pre_subscription}" PREIMPINFRG1401 false "" "${classic_pre_subscription}" PREIMPINFRGP002
 [[ ! -s "${AZ_CALLS}" ]]
 expect_failure "does not match" prd "${pre_subscription}" PRDIMPINFRG1401 false
 [[ ! -s "${AZ_CALLS}" ]]
@@ -154,5 +160,20 @@ expect_failure "Could not delete ${feature_database}" "${dev_target[@]}" feature
 [[ "$(run_hook "${dev_target[@]}")" == "Already absent: ${dev_database}"$'\n'"Deleted ${feature_database}" ]]
 grep -qxF "sql db delete --ids ${feature_database} --subscription ${dev_subscription} --only-show-errors --yes -o none" "${AZ_CALLS}"
 [[ "$(wc -l < "${AZ_CALLS}")" -eq 3 && ! -f "${FEATURE_DATABASE_PRESENT}" ]]
+
+touch "${DATABASE_PRESENT}"
+classic_prd_target=("${prd_target[@]}" "" "${classic_prd_subscription}" PRDIMPINFRGP001)
+classic_prd_blue="/subscriptions/${classic_prd_subscription}/resourceGroups/PRDIMPINFRGP001/providers/Microsoft.Sql/servers/PRDIMPDBSSQA001/databases/fieldconfig-microservice-blue"
+classic_prd_green="${classic_prd_blue%-blue}-green"
+output="$(run_hook "${classic_prd_target[@]}")"
+for database_id in "${prd_database}" "${classic_prd_blue}" "${classic_prd_green}"; do
+  subscription_path="${database_id#/subscriptions/}"
+  grep -qxF "Deleted ${database_id}" <<<"${output}"
+  grep -qxF "sql db delete --ids ${database_id} --subscription ${subscription_path%%/*} --only-show-errors --yes -o none" "${AZ_CALLS}"
+done
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 6 && ! -f "${DATABASE_PRESENT}" &&
+   ! -f "${CLASSIC_BLUE_DATABASE_PRESENT}" && ! -f "${GREEN_DATABASE_PRESENT}" ]]
+run_hook "${classic_prd_target[@]}" > /dev/null
+[[ "$(wc -l < "${AZ_CALLS}")" -eq 3 ]]
 
 echo "All Field Config database hook checks passed"
