@@ -42,6 +42,7 @@
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-imp-countries-sql
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-imp-docker-pull
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-imp-fieldconfig-sql
+/subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-imp-permissions-sql
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-imp-secrets-keyvault
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/hfx-imp-secrets-keyvault
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/snd-imp-secrets-keyvault
@@ -49,6 +50,7 @@
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP009/providers/Microsoft.ManagedIdentity/userAssignedIdentities/snd-imp-countries-sql
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP009/providers/Microsoft.ManagedIdentity/userAssignedIdentities/snd-imp-docker-pull
 /subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP009/providers/Microsoft.ManagedIdentity/userAssignedIdentities/snd-imp-fieldconfig-sql
+/subscriptions/e716414f-1f8e-48f1-8f56-65f35cfdafb6/resourceGroups/SNDIMPINFRGP009/providers/Microsoft.ManagedIdentity/userAssignedIdentities/snd-imp-permissions-sql
 
 # Microsoft.Insights/autoscaleSettings
 # Disabled rules for App Service plans verified absent in Azure.
