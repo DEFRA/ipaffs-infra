@@ -7,7 +7,7 @@ independently in `pipelines/vars/<environment>.yaml`:
 | Environment | `kubectlExecEnabled` | `kubectlPortForwardEnabled` |
 | --- | --- | --- |
 | DEV, including FTR namespaces | `true` | `true` |
-| TST | `false` | `false` |
+| TST | `true` | `true` |
 | PRE | `false` | `false` |
 | PRD | `false` | `false` |
 
@@ -48,7 +48,7 @@ Read back each installed policy's `status.observedGeneration` and
 `kubectl auth can-i` checks authorization and may return `yes` even when the
 admission policy rejects the connection.
 
-DEV and FTR must retain both capabilities. TST, PRE and PRD must reject both
+DEV, FTR and TST must retain both capabilities. PRE and PRD must reject both
 with the policy's custom error message while normal reads, logs and deployments
 continue to work. Test toggling each flag independently and returning it to its
 configured value. Helm must remove the corresponding policy and binding when

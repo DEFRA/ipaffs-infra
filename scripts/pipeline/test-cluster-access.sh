@@ -41,12 +41,13 @@ stubs = <<~'BASH'
 BASH
 
 tests = []
-%w[dev tst pre prd].each do |environment|
+expected_access = {'dev' => true, 'tst' => true, 'pre' => false, 'prd' => false}
+expected_access.each do |environment, enabled|
   variables = YAML.load_file("#{repo}/pipelines/vars/#{environment}.yaml").fetch('variables')
   flags = %w[kubectlExecEnabled kubectlPortForwardEnabled].to_h do |flag|
     value = variables.fetch(flag)
     abort "#{environment}: #{flag} must be an explicit boolean" unless [true, false].include?(value)
-    abort "#{environment}: #{flag} must be #{environment == 'dev'}" unless value == (environment == 'dev')
+    abort "#{environment}: #{flag} must be #{enabled}" unless value == enabled
     [flag, value.to_s]
   end
   tests << {name: "#{environment} configured capabilities", env: {'KUBECTL_EXEC_ENABLED' => flags.fetch('kubectlExecEnabled'), 'KUBECTL_PORT_FORWARD_ENABLED' => flags.fetch('kubectlPortForwardEnabled')}, has: ["kubectlExecEnabled=#{flags.fetch('kubectlExecEnabled')}", "kubectlPortForwardEnabled=#{flags.fetch('kubectlPortForwardEnabled')}"]}
