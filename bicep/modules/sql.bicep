@@ -2,6 +2,7 @@ targetScope = 'resourceGroup'
 
 param entraGroups object
 param location string
+param logAnalyticsId string
 param sqlParams object
 param subnets object
 param tags object
@@ -79,6 +80,45 @@ resource sqlPrivateEndpoint 'Microsoft.Network/privateEndpoints@2025-03-01' = {
       }
     ]
   }
+}
+
+// Login auditing: every successful and failed authentication to the server, with client IP,
+// principal and application name, sent to the environment's Log Analytics workspace
+// (AzureDiagnostics, Category == 'SQLSecurityAuditEvents'). Enabled where sqlParams.loginAuditing
+// is true: DEV only for now.
+var loginAuditing = sqlParams.?loginAuditing ?? false
+
+resource masterDatabase 'Microsoft.Sql/servers/databases@2023-08-01' existing = {
+  parent: sqlServer
+  name: 'master'
+}
+
+resource auditDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (loginAuditing) {
+  name: 'ipaffs-sql-login-audit'
+  scope: masterDatabase
+  properties: {
+    workspaceId: logAnalyticsId
+    logs: [
+      {
+        category: 'SQLSecurityAuditEvents'
+        enabled: true
+      }
+    ]
+  }
+}
+
+resource auditing 'Microsoft.Sql/servers/auditingSettings@2023-08-01' = if (loginAuditing) {
+  parent: sqlServer
+  name: 'default'
+  properties: {
+    state: 'Enabled'
+    isAzureMonitorTargetEnabled: true
+    auditActionsAndGroups: [
+      'SUCCESSFUL_DATABASE_AUTHENTICATION_GROUP'
+      'FAILED_DATABASE_AUTHENTICATION_GROUP'
+    ]
+  }
+  dependsOn: [auditDiagnostics]
 }
 
 output sqlServerName string = sqlServer.name

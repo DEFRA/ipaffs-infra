@@ -160,11 +160,13 @@ module sql './modules/sql.bicep' = {
   params: {
     entraGroups: entraGroups
     location: location
+    logAnalyticsId: logAnalyticsId
     sqlParams: sqlParams
     subnets: subnets
     tags: tags
     tenantId: tenantId
   }
+  dependsOn: [monitoring]
 }
 
 module monitoring './modules/monitoring.bicep' = {

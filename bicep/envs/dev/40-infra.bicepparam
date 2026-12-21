@@ -104,6 +104,7 @@ param sqlParams = {
   maxSizeGiB: 128
   vCores: 4
   maxVCorePerDatabase: 2
+  loginAuditing: true
 }
 
 param storageParams = {
