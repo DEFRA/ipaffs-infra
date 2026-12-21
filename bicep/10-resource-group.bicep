@@ -9,6 +9,9 @@ param location string
 param name string
 param principalsNeedingReader array
 
+@description('Manage Microsoft Defender for Containers on this subscription (see modules/defender-containers.bicep).')
+param deployDefenderForContainers bool = false
+
 param deploymentId string = uniqueString(utcNow())
 
 var tags = union(loadJsonContent('default-tags.json'), {
@@ -35,5 +38,9 @@ module additionalReaders './modules/resource-group-role-assignment.bicep' = [for
     roleDefinitionId: readerRoleId
   }
 }]
+
+module defenderForContainers './modules/defender-containers.bicep' = if (deployDefenderForContainers) {
+  name: 'defenderForContainers-${deploymentId}'
+}
 
 output resourceGroupId string = rg.id
