@@ -106,6 +106,16 @@ param sqlParams = {
   maxVCorePerDatabase: 2
 }
 
+// VNet flow logs with Traffic Analytics: a measurement of DEV's external traffic and its cost
+// before deciding whether other environments get them.
+param flowLogsParams = {
+  networkWatcherName: 'NetworkWatcher_uksouth'
+  networkWatcherResourceGroup: 'NetworkWatcherRG'
+  retentionDays: 7
+  storageAccountName: 'devimpinfst1402' // note: must be lowercase
+  trafficAnalyticsIntervalMinutes: 60
+}
+
 param storageParams = {
   name: 'devimpinfst1401' // note: must be lowercase
 }
