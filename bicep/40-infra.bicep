@@ -23,7 +23,7 @@ param alertsParams object
 param asoParams object
 param externalIdentityName string
 // Optional: VNet flow logs with Traffic Analytics (see modules/vnet-flow-logs.bicep). DEV only for now.
-param flowLogsParams object?
+param flowLogsParams object = {}
 param keyVaultParams object
 param monitoringParams object
 param qaKeyVaultParams object = {}
@@ -204,11 +204,11 @@ module storage './modules/storage.bicep' = {
   }
 }
 
-module flowLogs './modules/vnet-flow-logs.bicep' = if (flowLogsParams != null) {
+module flowLogs './modules/vnet-flow-logs.bicep' = if (!empty(flowLogsParams)) {
   name: 'flowLogs-${deploymentId}'
   scope: resourceGroup()
   params: {
-    flowLogsParams: flowLogsParams!
+    flowLogsParams: flowLogsParams
     location: location
     logAnalyticsId: logAnalyticsId
     tags: tags
