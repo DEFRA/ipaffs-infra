@@ -8,4 +8,5 @@ param principalsNeedingReader = [
   '08c384da-22b5-4974-924b-5016aa8d4aca' // ADO-DefraGovUK-AZR-IMP-SND1 (ADO service connection)
 ]
 
+// Defender for Containers is managed in source for DEV only.
 param deployDefenderForContainers = true
