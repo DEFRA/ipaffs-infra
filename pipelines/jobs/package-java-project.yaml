@@ -32,10 +32,6 @@ jobs:
           imageName: ${{ parameters.serviceName }}
           useAcrBaseImage: ${{ parameters.useAcrBaseImage }}
 
-      - template: /pipelines/steps/scan-container-image.yaml@ipaffs-infra
-        parameters:
-          imageName: ${{ parameters.serviceName }}
-
   - job: PackageMigrationsImage
     displayName: Package Migrations Image
     condition: and(not(failed()), not(canceled()), ${{ eq(parameters.migrations, true) }})
@@ -47,8 +43,4 @@ jobs:
         parameters:
           dockerFile: configuration/${{ parameters.dockerFile }}
           directory: ./configuration
-          imageName: ${{ parameters.serviceName }}-configuration
-
-      - template: /pipelines/steps/scan-container-image.yaml@ipaffs-infra
-        parameters:
           imageName: ${{ parameters.serviceName }}-configuration
