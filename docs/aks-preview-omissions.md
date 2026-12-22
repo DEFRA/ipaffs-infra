@@ -71,7 +71,7 @@ them in the template or filtering them from review:
 
 | Profile | Investigation result |
 |---|---|
-| Defender | Enabled in DEV and TST; absent in PRE/PRD. Enabling it requires its intended Log Analytics workspace, so the ordinary monitoring workspace must not be substituted without verification. |
+| Defender | Enabled in DEV and TST; absent in PRE/PRD. The cluster profile is still not declared here: the sensor is installed as an AKS add-on by the subscription's Defender for Containers plan (`modules/defender-containers.bicep`, deployed with `10-resource-group.bicep` where `deployDefenderForContainers` is set: DEV only), which writes to Defender's own default workspace. Declaring the profile would require that workspace, so the ordinary monitoring workspace must not be substituted without verification. |
 | AI toolchain operator | Enabled in TST only. Its ownership and desired cross-environment state are not established by recurrence in DEV. |
 | Extension manager | Enabled in all four GETs, but AKS manages its lifecycle; a generic addon-profile shape does not establish that customer configuration is supported. |
 | Kubelet-identity and Windows profiles | Provider-populated shapes can contain writable settings. The whole objects are not classified as harmless merely because they were omitted. |
