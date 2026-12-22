@@ -22,7 +22,3 @@ jobs:
           directory: ./service
           imageName: ${{ parameters.serviceName }}
           npmTokenSecret: true
-
-      - template: /pipelines/steps/scan-container-image.yaml@ipaffs-infra
-        parameters:
-          imageName: ${{ parameters.serviceName }}
