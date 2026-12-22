@@ -104,6 +104,7 @@ param sqlParams = {
   maxSizeGiB: 128
   vCores: 4
   maxVCorePerDatabase: 2
+  loginAuditing: true
 }
 
 // VNet flow logs with Traffic Analytics: a measurement of DEV's external traffic and its cost
